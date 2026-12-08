@@ -1,0 +1,31 @@
+{
+  "name": "bloxer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bloxer - a user-generated multiplayer gaming platform",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @bloxer/shared && concurrently -k -n api,game,web -c blue,magenta,green \"npm run dev -w @bloxer/backend\" \"npm run dev:gameserver -w @bloxer/backend\" \"npm run dev -w @bloxer/frontend\"",
+    "dev:api": "npm run dev -w @bloxer/backend",
+    "dev:game": "npm run dev:gameserver -w @bloxer/backend",
+    "dev:web": "npm run dev -w @bloxer/frontend",
+    "build": "npm run build -w @bloxer/shared && npm run build -w @bloxer/backend && npm run build -w @bloxer/frontend",
+    "typecheck": "npm run typecheck -w @bloxer/shared && npm run typecheck -w @bloxer/backend && npm run typecheck -w @bloxer/frontend",
+    "test": "npm run build -w @bloxer/shared && npm run test -w @bloxer/backend",
+    "seed": "npm run build -w @bloxer/shared && npm run seed -w @bloxer/backend",
+    "assets": "npm run build -w @bloxer/shared && node infrastructure/scripts/generate-assets.mjs",
+    "icons": "node infrastructure/scripts/generate-icons.mjs",
+    "cap:sync": "npm run build -w @bloxer/frontend && npx cap sync android",
+    "cap:build": "npm run cap:sync && cd android && ./gradlew assembleDebug"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

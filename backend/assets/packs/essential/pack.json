@@ -1,0 +1,6 @@
+{
+  "id": "essential",
+  "name": "Bloxer Essentials",
+  "description": "Engine configuration, characters, core textures, sounds and the stock model library needed to play and start creating.",
+  "essential": true
+}

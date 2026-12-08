@@ -1,0 +1,30 @@
+node_modules
+dist
+build
+.DS_Store
+*.log
+coverage
+
+# environment secrets
+.env
+.env.*
+!.env.example
+
+# android / ios generated build artefacts
+android/.gradle
+android/app/build
+android/local.properties
+frontend/android/.gradle
+frontend/android/app/build
+frontend/android/local.properties
+frontend/android/app/src/main/assets/public
+frontend/android/app/src/main/assets/capacitor.config.json
+frontend/android/app/src/main/assets/capacitor.plugins.json
+frontend/ios
+
+# runtime storage
+backend/storage
+backend/.cache
+infrastructure/data
+.vscode
+.idea

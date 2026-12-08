@@ -1,0 +1,274 @@
+{
+  "version": "1.0.0",
+  "generatedAt": "2026-12-07T13:44:51.927Z",
+  "quality": {
+    "low": {
+      "pixelRatio": 0.75,
+      "shadows": false,
+      "antialias": false,
+      "drawDistance": 90,
+      "maxRemotePlayers": 12
+    },
+    "medium": {
+      "pixelRatio": 1,
+      "shadows": true,
+      "shadowMap": 1024,
+      "antialias": true,
+      "drawDistance": 150,
+      "maxRemotePlayers": 20
+    },
+    "high": {
+      "pixelRatio": 2,
+      "shadows": true,
+      "shadowMap": 2048,
+      "antialias": true,
+      "drawDistance": 260,
+      "maxRemotePlayers": 32
+    }
+  },
+  "animations": [
+    "idle",
+    "walk",
+    "run",
+    "jump"
+  ],
+  "defaultWorld": {
+    "gravity": 24,
+    "jumpVelocity": 9,
+    "walkSpeed": 8,
+    "ambientLight": 0.55,
+    "sunLight": 1.6,
+    "sunPosition": {
+      "x": 24,
+      "y": 36,
+      "z": 18
+    },
+    "skyColor": "#0b1026",
+    "fogColor": "#0b1026",
+    "fogNear": 40,
+    "fogFar": 160,
+    "showGrid": true,
+    "mobileControls": true,
+    "maxPlayers": 20,
+    "roundSeconds": 0
+  },
+  "initialScene": {
+    "version": 1,
+    "objects": [
+      {
+        "id": "baseplate",
+        "name": "Baseplate",
+        "kind": "box",
+        "position": {
+          "x": 0,
+          "y": -0.5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 60,
+          "y": 1,
+          "z": 60
+        },
+        "color": "#2a3550",
+        "material": "concrete",
+        "transparency": 0,
+        "visible": true,
+        "physics": "static",
+        "collidable": true,
+        "tag": "ground"
+      },
+      {
+        "id": "spawn-1",
+        "name": "Spawn",
+        "kind": "spawn",
+        "position": {
+          "x": 0,
+          "y": 1,
+          "z": 6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 0.3,
+          "z": 3
+        },
+        "color": "#22d3ee",
+        "material": "neon",
+        "transparency": 0.25,
+        "visible": true,
+        "physics": "none",
+        "collidable": false,
+        "tag": "spawn"
+      },
+      {
+        "id": "platform-1",
+        "name": "Platform",
+        "kind": "box",
+        "position": {
+          "x": 5,
+          "y": 1.5,
+          "z": -3
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 5,
+          "y": 1,
+          "z": 5
+        },
+        "color": "#7c5cff",
+        "material": "plastic",
+        "transparency": 0,
+        "visible": true,
+        "physics": "static",
+        "collidable": true
+      },
+      {
+        "id": "coin-1",
+        "name": "Coin",
+        "kind": "collectible",
+        "position": {
+          "x": 5,
+          "y": 3.2,
+          "z": -3
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.7,
+          "y": 0.7,
+          "z": 0.18
+        },
+        "color": "#ffd166",
+        "material": "metal",
+        "transparency": 0,
+        "visible": true,
+        "physics": "none",
+        "collidable": false,
+        "tag": "coin",
+        "points": 10
+      }
+    ],
+    "spawn": {
+      "position": {
+        "x": 0,
+        "y": 2.2,
+        "z": 6
+      },
+      "rotationY": 0
+    },
+    "world": {
+      "gravity": 24,
+      "jumpVelocity": 9,
+      "walkSpeed": 8,
+      "ambientLight": 0.55,
+      "sunLight": 1.6,
+      "sunPosition": {
+        "x": 24,
+        "y": 36,
+        "z": 18
+      },
+      "skyColor": "#0b1026",
+      "fogColor": "#0b1026",
+      "fogNear": 40,
+      "fogFar": 160,
+      "showGrid": true,
+      "mobileControls": true,
+      "maxPlayers": 20,
+      "roundSeconds": 0
+    },
+    "rules": [
+      {
+        "id": "rule-coin",
+        "name": "Collect coin for score",
+        "enabled": true,
+        "trigger": {
+          "type": "collect",
+          "objectId": "coin-1"
+        },
+        "actions": [
+          {
+            "type": "add_score",
+            "value": 10
+          },
+          {
+            "type": "show_message",
+            "value": "+10 points"
+          }
+        ]
+      }
+    ],
+    "scripts": []
+  },
+  "controls": {
+    "desktop": {
+      "forward": "W",
+      "back": "S",
+      "left": "A",
+      "right": "D",
+      "jump": "Space",
+      "sprint": "Shift",
+      "interact": "E"
+    },
+    "mobile": {
+      "joystick": true,
+      "jumpButton": true,
+      "cameraDrag": true
+    }
+  },
+  "currencyPackages": [
+    {
+      "id": "pack-100",
+      "name": "Starter",
+      "currencyAmount": 100,
+      "priceNgn": 200
+    },
+    {
+      "id": "pack-250",
+      "name": "Handful",
+      "currencyAmount": 250,
+      "priceNgn": 450
+    },
+    {
+      "id": "pack-500",
+      "name": "Pouch",
+      "currencyAmount": 500,
+      "priceNgn": 800,
+      "popular": true
+    },
+    {
+      "id": "pack-1000",
+      "name": "Chest",
+      "currencyAmount": 1000,
+      "priceNgn": 1500
+    },
+    {
+      "id": "pack-2500",
+      "name": "Vault",
+      "currencyAmount": 2500,
+      "priceNgn": 3500
+    },
+    {
+      "id": "pack-5000",
+      "name": "Treasury",
+      "currencyAmount": 5000,
+      "priceNgn": 6500
+    }
+  ],
+  "stockLibraryVersion": "1.0.0"
+}

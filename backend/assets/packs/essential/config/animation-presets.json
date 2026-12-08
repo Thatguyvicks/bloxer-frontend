@@ -1,0 +1,10 @@
+{
+  "presets": [
+    "idle",
+    "walk",
+    "run",
+    "jump"
+  ],
+  "fps": 30,
+  "note": "Procedural joint animation presets used by the Bloxer player"
+}
