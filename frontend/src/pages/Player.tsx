@@ -4,18 +4,28 @@ import { Canvas } from '@react-three/fiber';
 import { io, type Socket } from 'socket.io-client';
 import {
   ArrowLeft,
+  Car,
   Coins,
   Crosshair,
   Flag,
+  Gauge,
+  Heart,
   LogOut,
   MessageSquare,
+  Package,
+  Pause,
+  Play,
+  RotateCcw,
   Send,
+  ShoppingBag,
+  Target,
+  Timer,
   Trophy,
   Users,
   X,
   Zap,
 } from 'lucide-react';
-import type { PlayerNetState, SceneData } from '@bloxer/shared';
+import type { PlayerNetState, SceneData, SceneObject } from '@bloxer/shared';
 import { normalizeKenneyScene, SOCKET_EVENTS } from '@bloxer/shared';
 import type { GameDetail, JoinResult } from '../lib/types';
 import { fetchGame, joinGame, leaveGame } from '../lib/endpoints';
@@ -26,6 +36,11 @@ import { toast } from '../store/ui';
 import { formatNumber } from '../lib/format';
 import { usePlayerInput } from '../player/input';
 import { GameWorld, PlayerController, RemotePlayers, WebGLContextMonitor } from '../player/World';
+import { GameplayLayer } from '../player/GameplayLayer';
+import { GENRES, getGameplay, isCheckpoint } from '../player/gameplay';
+import { useGameRuntime, currentWeaponLabel } from '../player/runtime';
+import { useControlStore } from '../store/controls';
+import { playSfx, setSfxMuted } from '../player/audio';
 import { Badge, Button, Spinner } from '../components/ui';
 
 interface JoinPayload {
@@ -92,12 +107,43 @@ export default function PlayerPage() {
   const [scoreOpen, setScoreOpen] = useState(false);
   const [webglLost, setWebglLost] = useState(false);
   const [graphicsPreference, setGraphicsPreference] = useState<GraphicsQuality>(() => getGraphicsPreference());
+  const sfxEnabled = useControlStore((state) => state.sfxEnabled);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [panel, setPanel] = useState<'inventory' | 'shop' | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
   const sessionRef = useRef<{ gameId: string; instanceId: string } | null>(null);
   const leftRef = useRef(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const runtimeStatus = useGameRuntime((state) => state.status);
+  const genre = useGameRuntime((state) => state.genre);
+  const layout = useGameRuntime((state) => state.layout);
+  const health = useGameRuntime((state) => state.health);
+  const maxHealth = useGameRuntime((state) => state.maxHealth);
+  const progress = useGameRuntime((state) => state.progress);
+  const target = useGameRuntime((state) => state.target);
+  const objectiveLabel = useGameRuntime((state) => state.objectiveLabel);
+  const timeLeft = useGameRuntime((state) => state.timeLeft);
+  const runtimeScore = useGameRuntime((state) => state.score);
+  const runtimeCoins = useGameRuntime((state) => state.coins);
+  const kills = useGameRuntime((state) => state.kills);
+  const deaths = useGameRuntime((state) => state.deaths);
+  const lap = useGameRuntime((state) => state.lap);
+  const laps = useGameRuntime((state) => state.laps);
+  const speed = useGameRuntime((state) => state.speed);
+  const notice = useGameRuntime((state) => state.notice);
+  const hint = useGameRuntime((state) => state.hint);
+  const resources = useGameRuntime((state) => state.resources);
+  const upgrades = useGameRuntime((state) => state.upgrades);
+  const inventory = useGameRuntime((state) => state.inventory);
+  const weapons = useGameRuntime((state) => state.weapons);
+  const weaponIndex = useGameRuntime((state) => state.weaponIndex);
+
+  const genreDef = GENRES[genre];
+
+  useEffect(() => { setSfxMuted(!sfxEnabled); }, [sfxEnabled]);
 
   useEffect(() => {
     const onGraphicsChange = (event: Event) => setGraphicsPreference((event as CustomEvent<GraphicsQuality>).detail);
@@ -192,7 +238,7 @@ export default function PlayerPage() {
             {
               userId: 'system',
               username: 'Bloxer',
-              message: `Welcome to ${payload.title}. Drag to look, WASD to move, Space to jump.`,
+              message: `Welcome to ${payload.title}. Press Play to see your objective and controls.`,
               at: Date.now(),
               system: true,
             },
@@ -313,6 +359,61 @@ export default function PlayerPage() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [chat, chatOpen]);
 
+  const scene = useMemo(() => (game?.scene ? normalizeKenneyScene(game.scene) : undefined), [game?.scene]);
+
+  useEffect(() => {
+    if (!scene || !game) return;
+    useGameRuntime.getState().configure(getGameplay(scene, game.category, game.slug));
+  }, [scene, game]);
+
+  // Countdown -> active play
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown <= 0) {
+      setCountdown(null);
+      useGameRuntime.getState().setStatus('playing');
+      return;
+    }
+    const timer = window.setTimeout(() => setCountdown((value) => (value === null ? null : value - 1)), 800);
+    return () => window.clearTimeout(timer);
+  }, [countdown]);
+
+  const startGame = useCallback(() => {
+    useGameRuntime.getState().setStatus('paused');
+    setCountdown(3);
+  }, []);
+
+  const pauseGame = useCallback(() => {
+    if (useGameRuntime.getState().status === 'playing') useGameRuntime.getState().setStatus('paused');
+  }, []);
+
+  const resumeGame = useCallback(() => {
+    if (useGameRuntime.getState().status === 'paused') useGameRuntime.getState().setStatus('playing');
+  }, []);
+
+  const restartGame = useCallback(() => {
+    const spawn = scene?.spawn.position;
+    useGameRuntime.getState().resetRound();
+    useGameRuntime.getState().setStatus('paused');
+    usePlayerInput.getState().setCheckpoint(spawn ?? { x: 0, y: 2, z: 0 });
+    if (spawn) usePlayerInput.getState().setRespawn(spawn);
+    setPanel(null);
+    setCountdown(3);
+  }, [scene]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((event.target as HTMLElement)?.tagName)) return;
+      if (event.code === 'Escape') {
+        const current = useGameRuntime.getState().status;
+        if (current === 'playing') pauseGame();
+        else if (current === 'paused') resumeGame();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pauseGame, resumeGame]);
+
   const sendChat = (event: React.FormEvent) => {
     event.preventDefault();
     const message = chatInput.trim().slice(0, 200);
@@ -324,13 +425,154 @@ export default function PlayerPage() {
   const collect = useCallback((objectId: string) => {
     socketRef.current?.emit(SOCKET_EVENTS.EVENT, { type: 'collect', objectId });
     setCollected((current) => new Set(current).add(objectId));
+    const object = scene?.objects.find((item) => item.id === objectId);
+    if (!object) return;
+    const runtime = useGameRuntime.getState();
+    if (isCheckpoint(object)) {
+      runtime.notify('Checkpoint secured', 'success');
+      return;
+    }
+    const points = object.points ?? 10;
+    runtime.addCoins(1);
+    runtime.addScore(points);
+    runtime.addProgress(1);
+    if (object.tag === 'key') runtime.addInventory(object.name);
+    runtime.notify(`+${points} · ${object.name}`, 'success');
+    playSfx('coin');
+    if (runtime.objectiveKind === 'collect' && runtime.progress >= runtime.target) {
+      runtime.win();
+      playSfx('win');
+    }
+  }, [scene]);
+
+  const interact = useCallback((object: SceneObject) => {
+    const runtime = useGameRuntime.getState();
+    const info = object.interact;
+    const completeTask = () => {
+      runtime.addTask();
+      if (runtime.objectiveKind === 'tasks' && runtime.tasksDone >= runtime.target) {
+        runtime.addProgress(runtime.target);
+        runtime.win();
+        playSfx('win');
+      }
+    };
+    if (!info) {
+      runtime.notify(`${object.name} is not interactive yet`, 'info');
+      return;
+    }
+    switch (info.type) {
+      case 'resource': {
+        if (info.resource === 'ammo') {
+          runtime.refillAmmo();
+          runtime.reload();
+          runtime.notify('Ammunition restocked', 'success');
+        } else {
+          runtime.addResource(info.resource ?? 'resource', info.amount ?? 1);
+          runtime.notify(`+${info.amount ?? 1} ${info.resource ?? 'resource'}`, 'success');
+        }
+        runtime.addScore(10);
+        completeTask();
+        break;
+      }
+      case 'craft': {
+        const need = info.amount ?? 5;
+        const have = runtime.resources.wood ?? 0;
+        if (have < need) {
+          runtime.notify(`Need ${need - have} more wood`, 'danger');
+          playSfx('error');
+          return;
+        }
+        runtime.addResource('wood', -need);
+        runtime.addScore(150);
+        runtime.addProgress(runtime.target);
+        runtime.notify('Campfire built — objective complete!', 'success');
+        playSfx('win');
+        runtime.win();
+        break;
+      }
+      case 'shop': {
+        const cost = info.cost ?? 10;
+        if (!runtime.addCoins(-cost)) {
+          runtime.notify(`Need ${cost} Blox`, 'danger');
+          playSfx('error');
+          return;
+        }
+        runtime.heal(Math.round(runtime.maxHealth * 0.4));
+        runtime.addResource(info.resource ?? 'supplies', info.amount ?? 1);
+        runtime.notify('Purchase complete', 'success');
+        playSfx('purchase');
+        completeTask();
+        break;
+      }
+      case 'upgrade': {
+        const cost = info.cost ?? 25;
+        if (!runtime.addUpgrade(object.id, cost)) {
+          runtime.notify(runtime.upgrades.includes(object.id) ? 'Already upgraded' : `Need ${cost} Blox`, 'danger');
+          playSfx('error');
+          return;
+        }
+        runtime.notify(`${object.name} upgraded`, 'success');
+        playSfx('purchase');
+        completeTask();
+        break;
+      }
+      case 'build': {
+        const amount = info.amount ?? 1;
+        runtime.addBuild();
+        runtime.addProgress(amount);
+        runtime.addScore(30);
+        runtime.addInventory('Build Block');
+        runtime.notify('Block placed', 'success');
+        playSfx('interact');
+        if (runtime.objectiveKind === 'build' && runtime.progress >= runtime.target) {
+          runtime.win();
+          playSfx('win');
+        }
+        break;
+      }
+      case 'button': {
+        runtime.addCoins(5);
+        runtime.addScore(50);
+        runtime.addProgress(1);
+        runtime.notify('Job complete +5 Blox', 'success');
+        playSfx('purchase');
+        completeTask();
+        break;
+      }
+      default:
+        runtime.notify(`${object.name}`, 'info');
+        playSfx('interact');
+    }
   }, []);
+
+  const finish = useCallback(() => {
+    const runtime = useGameRuntime.getState();
+    if (runtime.status === 'won') return;
+    runtime.addScore(500);
+    runtime.notify('Objective complete!', 'success');
+    runtime.win();
+    playSfx('win');
+    toast.success('You won!', 'Objective complete — restart for another run.');
+  }, []);
+
+  const buyHeal = () => {
+    const runtime = useGameRuntime.getState();
+    if (runtime.addCoins(-10)) {
+      runtime.heal(Math.round(runtime.maxHealth * 0.5));
+      playSfx('purchase');
+    }
+  };
+  const buyAmmo = () => {
+    const runtime = useGameRuntime.getState();
+    if (runtime.addCoins(-5)) {
+      runtime.refillAmmo();
+      runtime.reload();
+      playSfx('purchase');
+    }
+  };
 
   const self = useMemo(() => players.find((player) => player.userId === selfId), [players, selfId]);
   const sortedPlayers = useMemo(() => [...players].sort((a, b) => b.score - a.score), [players]);
-  // Must run unconditionally: this component returns early below, and calling a
-  // hook after those returns changes the hook order between renders.
-  const scene = useMemo(() => (game?.scene ? normalizeKenneyScene(game.scene) : undefined), [game?.scene]);
 
   if (status === 'loading') {
     return (
@@ -371,9 +613,17 @@ export default function PlayerPage() {
 
   const graphics = getGraphicsProfile(graphicsPreference);
   const is2DGame = scene?.world.gameMode === '2d';
+  const matchesMobile = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+  const showIntro = runtimeStatus === 'intro';
+  const showResults = runtimeStatus === 'won' || runtimeStatus === 'lost' || runtimeStatus === 'dead';
+  const showPaused = runtimeStatus === 'paused' && countdown === null;
+  const objectiveRatio = target > 0 ? Math.min(1, progress / target) : 0;
+  const activeWeapon = weapons[weaponIndex];
+
+  const resultsTitle = runtimeStatus === 'won' ? 'Victory' : runtimeStatus === 'dead' ? 'You were defeated' : 'Game over';
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-ink-950">
+    <div className="game-shell fixed inset-0 overflow-hidden bg-ink-950">
       {scene && status === 'playing' ? (
         <Canvas
           orthographic={false}
@@ -385,8 +635,17 @@ export default function PlayerPage() {
         >
           <WebGLContextMonitor onContextChange={setWebglLost} />
           <GameWorld scene={scene} collected={collected} hidden={hidden} quality={graphics.quality} />
+          <GameplayLayer scene={scene} socket={socketRef.current} />
           <RemotePlayers players={players} selfId={selfId} />
-          <PlayerController scene={scene} socket={socketRef.current} selfId={selfId} collected={collected} onCollect={collect} />
+          <PlayerController
+            scene={scene}
+            socket={socketRef.current}
+            selfId={selfId}
+            collected={collected}
+            onCollect={collect}
+            onInteract={interact}
+            onFinish={finish}
+          />
         </Canvas>
       ) : (
         <div className="flex h-full flex-col items-center justify-center gap-3">
@@ -402,8 +661,13 @@ export default function PlayerPage() {
         </div>
       )}
 
+      {/* Touch camera look zone (excludes controls which render above it) */}
+      {runtimeStatus === 'playing' && (
+        <LookZone />
+      )}
+
       {/* Top HUD */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 safe-top">
+      <div className="pointer-events-none absolute inset-x-0 top-0 safe-top z-20">
         <div className="flex items-start justify-between gap-2 p-3">
           <div className="pointer-events-auto flex items-center gap-2">
             <Button variant="secondary" size="sm" onClick={() => void leaveAndExit()} icon={<ArrowLeft className="h-4 w-4" />}>
@@ -411,26 +675,29 @@ export default function PlayerPage() {
             </Button>
             {game && (
               <div className="flex items-center gap-2 rounded-md border border-white/10 bg-black/45 px-3 py-1.5 backdrop-blur">
-                <span className="max-w-[140px] truncate text-sm font-semibold sm:max-w-[260px]">{game.title}</span>
-                {round.startedAt && <Badge tone="accent">Round live</Badge>}
+                <span className="max-w-[120px] truncate text-sm font-semibold sm:max-w-[240px]">{game.title}</span>
+                <Badge tone="accent">{genreDef.label}</Badge>
               </div>
             )}
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1.5">
-            <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-3 py-1.5 text-sm font-semibold text-gold backdrop-blur">
-              <Coins className="h-4 w-4" /> {formatNumber(coins)}
+            <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-2.5 py-1.5 text-sm font-semibold text-gold backdrop-blur">
+              <Coins className="h-4 w-4" /> {formatNumber(runtimeCoins || coins)}
             </div>
-            <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-3 py-1.5 text-sm font-semibold text-white backdrop-blur">
-              <Trophy className="h-4 w-4 text-gold" /> {formatNumber(score)}
+            <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-2.5 py-1.5 text-sm font-semibold text-white backdrop-blur">
+              <Trophy className="h-4 w-4 text-gold" /> {formatNumber(runtimeScore || score)}
             </div>
             <button
               onClick={() => setScoreOpen((value) => !value)}
-              className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-3 py-1.5 text-sm font-semibold text-white/80 backdrop-blur hover:text-white"
+              className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-2.5 py-1.5 text-sm font-semibold text-white/80 backdrop-blur hover:text-white"
               aria-label="Player list"
             >
               <Users className="h-4 w-4" /> {players.length}
             </button>
+            <Button variant="secondary" size="sm" onClick={pauseGame} icon={<Pause className="h-4 w-4" />}>
+              <span className="hidden sm:inline">Pause</span>
+            </Button>
             <Button variant="secondary" size="sm" onClick={() => void leaveAndExit()} icon={<LogOut className="h-4 w-4" />}>
               <span className="hidden sm:inline">Exit</span>
             </Button>
@@ -455,20 +722,92 @@ export default function PlayerPage() {
             </div>
           </div>
         )}
+
+        {/* Objective / vitals strip */}
+        {status === 'playing' && (
+          <div className="mt-1 flex flex-wrap items-center gap-2 px-3">
+            <div className="pointer-events-none flex min-w-[180px] max-w-xs flex-1 flex-col gap-1 rounded-md border border-white/10 bg-black/45 px-3 py-2 backdrop-blur">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/50">
+                <Target className="h-3.5 w-3.5" /> {objectiveLabel}
+              </div>
+              <div className="flex items-center gap-2 text-xs text-white/80">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
+                  <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${objectiveRatio * 100}%` }} />
+                </div>
+                <span className="tabular-nums">{Math.min(progress, target)}/{target}</span>
+              </div>
+            </div>
+
+            <div className="pointer-events-none flex items-center gap-2 rounded-md border border-white/10 bg-black/45 px-3 py-2 backdrop-blur">
+              <Heart className="h-4 w-4 text-rose-400" />
+              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-white/15">
+                <div className="h-full rounded-full bg-rose-400 transition-all" style={{ width: `${Math.max(0, Math.min(100, (health / Math.max(1, maxHealth)) * 100))}%` }} />
+              </div>
+              <span className="text-xs font-semibold tabular-nums">{Math.round(health)}</span>
+            </div>
+
+            {timeLeft !== null && (
+              <div className={`pointer-events-none flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold backdrop-blur ${timeLeft < 30 ? 'border-rose-500/50 bg-rose-500/20 text-rose-200' : 'border-white/10 bg-black/45 text-white/80'}`}>
+                <Timer className="h-4 w-4" /> {Math.max(0, Math.ceil(timeLeft))}s
+              </div>
+            )}
+
+            {genre === 'racing' && (
+              <div className="pointer-events-none flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-3 py-2 text-xs font-semibold text-white/80 backdrop-blur">
+                <Gauge className="h-4 w-4 text-aqua" /> {Math.round(speed * 3.6)} km/h · Lap {lap}/{laps}
+              </div>
+            )}
+
+            {layout === 'shooter' && activeWeapon && (
+              <div className="pointer-events-none flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-3 py-2 text-xs font-semibold text-white/80 backdrop-blur">
+                <Crosshair className="h-4 w-4 text-aqua" /> {currentWeaponLabel(useGameRuntime.getState())} · {activeWeapon.ammo}/{activeWeapon.reserve}
+              </div>
+            )}
+
+            {(kills > 0 || deaths > 0) && (
+              <div className="pointer-events-none rounded-md border border-white/10 bg-black/45 px-3 py-2 text-xs font-semibold text-white/70 backdrop-blur">
+                K {kills} · D {deaths}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
+      {/* Interaction hint + transient notice */}
+      {status === 'playing' && runtimeStatus === 'playing' && hint && (
+        <div className="pointer-events-none absolute bottom-28 left-1/2 z-20 -translate-x-1/2 rounded-full border border-white/15 bg-black/60 px-3 py-1.5 text-xs font-medium text-white/85 backdrop-blur">
+          {hint}
+        </div>
+      )}
+      {notice && runtimeStatus === 'playing' && (
+        <div
+          key={notice.at}
+          className={`pointer-events-none absolute left-1/2 top-24 z-20 -translate-x-1/2 rounded-full px-3 py-1 text-xs font-semibold backdrop-blur ${
+            notice.tone === 'success' ? 'bg-emerald-500/25 text-emerald-100' : notice.tone === 'danger' ? 'bg-rose-500/25 text-rose-100' : 'bg-black/55 text-white/80'
+          }`}
+        >
+          {notice.text}
+        </div>
+      )}
+
+      {runtimeStatus === 'playing' && maxHealth > 0 && health / maxHealth < 0.35 && (
+        <div className="pointer-events-none absolute inset-0 z-10 animate-pulse shadow-[inset_0_0_140px_rgba(244,63,94,0.45)]" />
+      )}
+
       {/* Crosshair */}
-      {!is2DGame && <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white/35">
-        <Crosshair className="h-5 w-5" />
-      </div>}
+      {!is2DGame && (layout === 'shooter') && (
+        <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 text-white/45">
+          <Crosshair className="h-5 w-5" />
+        </div>
+      )}
 
       {/* Desktop chat */}
-      <div className="pointer-events-none absolute bottom-4 left-4 hidden w-80 md:block">
+      <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden w-80 md:block">
         <div className="pointer-events-auto">
           <div className="mb-1.5 flex items-center justify-between rounded-t-md border border-b-0 border-white/10 bg-black/50 px-3 py-1.5 text-xs font-semibold text-white/55 backdrop-blur">
             <span className="flex items-center gap-1.5"><MessageSquare className="h-3.5 w-3.5" /> Chat</span>
           </div>
-          <div className="h-40 overflow-y-auto border border-white/10 bg-black/40 p-2 text-xs thin-scroll backdrop-blur">
+          <div className="h-32 overflow-y-auto border border-white/10 bg-black/40 p-2 text-xs thin-scroll backdrop-blur">
             {chat.map((entry, index) => (
               <div key={`${entry.at}-${index}`} className="mb-1 break-words leading-relaxed">
                 <span className={entry.system ? 'text-aqua' : 'font-semibold text-accent-300'}>{entry.username}</span>
@@ -492,38 +831,159 @@ export default function PlayerPage() {
         </div>
       </div>
 
-      {/* Mobile controls */}
-      {scene?.world.mobileControls && <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-4 pb-[calc(1rem+var(--safe-bottom))] md:hidden">
-        <Joystick />
-        <div className="flex flex-col items-end gap-2">
-          <span className="rounded-full bg-black/35 px-2 py-1 text-[10px] text-white/55">{is2DGame ? 'Side view · move + jump' : 'Drag screen to look'}</span>
-          <button
-            onClick={() => setChatOpen(true)}
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/75 backdrop-blur active:bg-white/15"
-            aria-label="Open chat"
-          >
-            <MessageSquare className="h-5 w-5" />
-          </button>
-          <button
-            onClick={() => usePlayerInput.getState().setInteract(true)}
-            className="flex h-14 w-14 items-center justify-center rounded-full border border-white/15 bg-black/45 text-sm font-bold text-white/80 backdrop-blur active:bg-white/15"
-            aria-label="Interact"
-          >
-            <Zap className="h-5 w-5" />
-          </button>
-          <button
-            onClick={() => usePlayerInput.getState().setJump(true)}
-            className="flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-accent/70 font-bold text-white shadow-glow backdrop-blur active:bg-accent"
-            aria-label="Jump"
-          >
-            Jump
-          </button>
+      {/* Genre-specific mobile controls */}
+      {status === 'playing' && runtimeStatus === 'playing' && scene?.world.mobileControls && (
+        <MobileControls
+          layout={layout}
+          is2DGame={is2DGame}
+          onChat={() => setChatOpen(true)}
+          onPanel={() => setPanel((value) => (value ? null : 'shop'))}
+          weaponCount={weapons.length}
+        />
+      )}
+
+      {/* Panels */}
+      {panel && (
+        <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm md:items-center" onClick={() => setPanel(null)}>
+          <div className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-lg border border-white/10 bg-ink-900 p-4 md:rounded-lg" onClick={(event) => event.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                {panel === 'inventory' ? <Package className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
+                {panel === 'inventory' ? 'Inventory' : 'Shop & Upgrades'}
+              </h3>
+              <button onClick={() => setPanel(null)} aria-label="Close"><X className="h-5 w-5 text-white/50" /></button>
+            </div>
+            <div className="mb-3 grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-md bg-white/[0.05] px-3 py-2 text-gold">Blox <span className="float-right font-semibold">{formatNumber(runtimeCoins)}</span></div>
+              <div className="rounded-md bg-white/[0.05] px-3 py-2 text-white/80">Health <span className="float-right font-semibold">{Math.round(health)}/{maxHealth}</span></div>
+            </div>
+            {panel === 'shop' && (
+              <div className="mb-3 space-y-2">
+                <button onClick={buyHeal} disabled={runtimeCoins < 10} className="flex w-full items-center justify-between rounded-md border border-white/10 bg-white/[0.04] px-3 py-2 text-sm disabled:opacity-40">
+                  <span className="flex items-center gap-2"><Heart className="h-4 w-4 text-rose-400" /> Health pack</span><span className="text-gold">10 Blox</span>
+                </button>
+                <button onClick={buyAmmo} disabled={runtimeCoins < 5} className="flex w-full items-center justify-between rounded-md border border-white/10 bg-white/[0.04] px-3 py-2 text-sm disabled:opacity-40">
+                  <span className="flex items-center gap-2"><Crosshair className="h-4 w-4 text-aqua" /> Ammo refill</span><span className="text-gold">5 Blox</span>
+                </button>
+              </div>
+            )}
+            <div className="space-y-3 text-xs">
+              <div>
+                <p className="mb-1 font-semibold uppercase tracking-wide text-white/40">Resources</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(resources).length === 0 && <span className="text-white/35">Nothing gathered yet.</span>}
+                  {Object.entries(resources).map(([name, amount]) => (
+                    <span key={name} className="rounded-full bg-white/[0.06] px-2 py-0.5 text-white/75">{name}: {amount}</span>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="mb-1 font-semibold uppercase tracking-wide text-white/40">Weapons</p>
+                {weapons.length === 0 && <span className="text-white/35">No weapons.</span>}
+                {weapons.map((weapon, index) => (
+                  <button key={weapon.name} onClick={() => useGameRuntime.getState().selectWeapon(index)} className={`mb-1 flex w-full items-center justify-between rounded-md px-2 py-1.5 ${index === weaponIndex ? 'bg-accent/25 text-white' : 'bg-white/[0.04] text-white/70'}`}>
+                    <span>{weapon.name}</span><span className="tabular-nums">{weapon.ammo}/{weapon.reserve}</span>
+                  </button>
+                ))}
+              </div>
+              <div>
+                <p className="mb-1 font-semibold uppercase tracking-wide text-white/40">Upgrades</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {upgrades.length === 0 && <span className="text-white/35">No upgrades yet.</span>}
+                  {upgrades.map((name) => <span key={name} className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-emerald-100">{name}</span>)}
+                </div>
+              </div>
+              <div>
+                <p className="mb-1 font-semibold uppercase tracking-wide text-white/40">Inventory</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {inventory.length === 0 && <span className="text-white/35">Empty.</span>}
+                  {inventory.map((name) => <span key={name} className="rounded-full bg-white/[0.06] px-2 py-0.5 text-white/75">{name}</span>)}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>}
+      )}
+
+      {/* Intro */}
+      {showIntro && scene && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-lg border border-white/10 bg-ink-900 p-5 shadow-float">
+            <div className="mb-1 flex items-center gap-2">
+              <Badge tone="accent">{genreDef.label}</Badge>
+              <span className="text-xs text-white/40">{game?.title}</span>
+            </div>
+            <h1 className="text-xl font-bold">{game?.title}</h1>
+            <p className="mt-1 text-sm text-white/55">{genreDef.summary}</p>
+            <div className="mt-3 rounded-md border border-accent/30 bg-accent/10 px-3 py-2 text-sm">
+              <span className="flex items-center gap-1.5 font-semibold text-accent-200"><Target className="h-4 w-4" /> {objectiveLabel}</span>
+              <span className="mt-0.5 block text-xs text-white/50">Target: {target}{genre === 'racing' ? ` · ${laps} laps` : ''}</span>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <p className="mb-1 font-semibold uppercase tracking-wide text-white/35">Desktop</p>
+                <ul className="space-y-0.5 text-white/65">{genreDef.desktop.map((line) => <li key={line}>{line}</li>)}</ul>
+              </div>
+              <div>
+                <p className="mb-1 font-semibold uppercase tracking-wide text-white/35">Mobile</p>
+                <ul className="space-y-0.5 text-white/65">{genreDef.mobile.map((line) => <li key={line}>{line}</li>)}</ul>
+              </div>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <Button className="flex-1" onClick={startGame} icon={<Play className="h-4 w-4" />}>Play</Button>
+              <Button variant="secondary" onClick={() => void leaveAndExit()} icon={<ArrowLeft className="h-4 w-4" />}>Back</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Countdown */}
+      {countdown !== null && (
+        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black/40">
+          <span key={countdown} className="animate-pulse text-7xl font-black text-white drop-shadow-lg">{countdown > 0 ? countdown : 'GO'}</span>
+        </div>
+      )}
+
+      {/* Pause */}
+      {showPaused && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-lg border border-white/10 bg-ink-900 p-5 text-center">
+            <Pause className="mx-auto h-8 w-8 text-white/80" />
+            <h2 className="mt-2 text-lg font-bold">Paused</h2>
+            <p className="mt-1 text-xs text-white/45">{objectiveLabel}</p>
+            <div className="mt-4 space-y-2">
+              <Button className="w-full" onClick={resumeGame} icon={<Play className="h-4 w-4" />}>Resume</Button>
+              <Button variant="secondary" className="w-full" onClick={restartGame} icon={<RotateCcw className="h-4 w-4" />}>Restart</Button>
+              <Button variant="ghost" className="w-full" onClick={() => void leaveAndExit()}>Leave game</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Results */}
+      {showResults && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-lg border border-white/10 bg-ink-900 p-5 text-center">
+            <Trophy className={`mx-auto h-9 w-9 ${runtimeStatus === 'won' ? 'text-gold' : 'text-rose-400'}`} />
+            <h2 className="mt-2 text-xl font-bold">{resultsTitle}</h2>
+            <p className="mt-1 text-sm text-white/50">{runtimeStatus === 'won' ? 'Objective complete.' : 'Try again to beat your score.'}</p>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-md bg-white/[0.05] px-3 py-2">Score <span className="float-right font-semibold text-gold">{formatNumber(runtimeScore)}</span></div>
+              <div className="rounded-md bg-white/[0.05] px-3 py-2">Blox <span className="float-right font-semibold text-gold">{formatNumber(runtimeCoins)}</span></div>
+              <div className="rounded-md bg-white/[0.05] px-3 py-2">Kills <span className="float-right font-semibold">{kills}</span></div>
+              <div className="rounded-md bg-white/[0.05] px-3 py-2">Deaths <span className="float-right font-semibold">{deaths}</span></div>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <Button className="flex-1" onClick={restartGame} icon={<RotateCcw className="h-4 w-4" />}>Play again</Button>
+              <Button variant="secondary" onClick={() => void leaveAndExit()}>Lobby</Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Mobile chat drawer */}
       {chatOpen && (
-        <div className="absolute inset-0 z-30 flex flex-col justify-end bg-black/50 backdrop-blur-sm md:hidden" onClick={() => setChatOpen(false)}>
+        <div className="absolute inset-0 z-40 flex flex-col justify-end bg-black/50 backdrop-blur-sm md:hidden" onClick={() => setChatOpen(false)}>
           <div className="max-h-[70vh] rounded-t-lg border-t border-white/10 bg-ink-900 p-3" onClick={(event) => event.stopPropagation()}>
             <div className="mb-2 flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-sm font-semibold"><MessageSquare className="h-4 w-4" /> Chat</span>
@@ -558,7 +1018,7 @@ export default function PlayerPage() {
 
       {/* Watermark / creator link */}
       {game && (
-        <div className="pointer-events-auto absolute bottom-1 left-1/2 hidden -translate-x-1/2 text-[10px] text-white/25 md:block">
+        <div className="pointer-events-auto absolute bottom-1 left-1/2 z-20 hidden -translate-x-1/2 text-[10px] text-white/25 md:block">
           <Link to={`/game/${game.slug}`} className="hover:text-white/60">
             {game.title} by {game.creator.displayName}
           </Link>
@@ -567,7 +1027,7 @@ export default function PlayerPage() {
       )}
 
       {status === 'connecting' && scene && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40">
+        <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-black/40">
           <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/70 px-4 py-2 text-sm text-white/70 backdrop-blur">
             <Spinner className="h-4 w-4" /> Reconnecting…
           </div>
@@ -580,15 +1040,181 @@ export default function PlayerPage() {
         </div>
       )}
 
-      <div className="pointer-events-none absolute left-3 top-1/2 hidden -translate-y-1/2 flex-col gap-1 text-[10px] text-white/25 lg:flex">
-        <span className="flex items-center gap-1"><Flag className="h-3 w-3" /> {game?.scene?.world?.mobileControls ? 'Mobile controls enabled' : 'Desktop controls'}</span>
-        <span>{is2DGame ? 'A/D move · Space jump · E interact' : 'Drag to look · WASD move · Space jump · E interact'}</span>
+      <div className="pointer-events-none absolute left-3 top-1/2 z-10 hidden -translate-y-1/2 flex-col gap-1 text-[10px] text-white/25 lg:flex">
+        <span className="flex items-center gap-1"><Flag className="h-3 w-3" /> {matchesMobile ? 'Touch controls' : 'Keyboard + mouse'}</span>
+        <span>{genreDef.desktop.slice(0, 3).join(' · ')}</span>
       </div>
     </div>
   );
 }
 
-function Joystick() {
+function LookZone() {
+  const pointerId = useRef<number | null>(null);
+  const last = useRef({ x: 0, y: 0 });
+  const leftHanded = useControlStore((state) => state.leftHanded);
+
+  return (
+    <div
+      className={`absolute ${leftHanded ? 'left-0' : 'right-0'} top-16 bottom-28 z-10 w-[55%] touch-none md:hidden`}
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse') return;
+        pointerId.current = event.pointerId;
+        last.current = { x: event.clientX, y: event.clientY };
+        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        if (pointerId.current !== event.pointerId) return;
+        const dx = event.clientX - last.current.x;
+        const dy = event.clientY - last.current.y;
+        last.current = { x: event.clientX, y: event.clientY };
+        usePlayerInput.getState().addLook(dx, dy);
+      }}
+      onPointerUp={() => { pointerId.current = null; }}
+      onPointerCancel={() => { pointerId.current = null; }}
+      aria-hidden
+    />
+  );
+}
+
+function MobileControls({
+  layout,
+  is2DGame,
+  onChat,
+  onPanel,
+  weaponCount,
+}: {
+  layout: 'platformer' | 'shooter' | 'racing' | 'adventure' | 'builder';
+  is2DGame: boolean;
+  onChat: () => void;
+  onPanel: () => void;
+  weaponCount: number;
+}) {
+  const joystickSize = useControlStore((state) => state.joystickSize);
+  const controlOpacity = useControlStore((state) => state.controlOpacity);
+  const leftHanded = useControlStore((state) => state.leftHanded);
+  const input = usePlayerInput.getState();
+  const cycleWeapon = () => input.selectWeapon((useGameRuntime.getState().weaponIndex + 1) % Math.max(1, weaponCount));
+  const racing = layout === 'racing';
+
+  return (
+    <div className={`absolute inset-x-0 bottom-0 z-30 flex items-end justify-between gap-2 p-4 pb-[calc(1rem+var(--safe-bottom))] md:hidden ${leftHanded ? 'flex-row-reverse' : ''}`}>
+      <Joystick size={joystickSize} opacity={controlOpacity} racing={racing} />
+
+      <div className="flex max-w-[52%] flex-col items-end gap-2" style={{ opacity: controlOpacity }}>
+        <div className="flex items-center gap-2">
+          <ActionButton label="Chat" onPress={onChat} small><MessageSquare className="h-5 w-5" /></ActionButton>
+          {layout === 'builder' && <ActionButton label="Shop" onPress={onPanel} small><ShoppingBag className="h-5 w-5" /></ActionButton>}
+          {layout === 'racing' && <ActionButton label="Camera" onPress={() => usePlayerInput.getState().toggleCamera()} small><Car className="h-5 w-5" /></ActionButton>}
+        </div>
+
+        <div className="flex flex-wrap items-end justify-end gap-2">
+          {layout === 'platformer' && (
+            <>
+              <ActionButton label="Sprint" onPress={() => usePlayerInput.getState().setSprint(true)} onRelease={() => usePlayerInput.getState().setSprint(false)} small><Zap className="h-5 w-5" /></ActionButton>
+              <ActionButton label="Interact" onPress={() => usePlayerInput.getState().setInteract(true)} small><Zap className="h-4 w-4" /></ActionButton>
+              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} primary><span className="text-xs font-bold">Jump</span></ActionButton>
+            </>
+          )}
+
+          {layout === 'shooter' && (
+            <>
+              <ActionButton label="Reload" onPress={() => usePlayerInput.getState().setReload(true)} small><RotateCcw className="h-5 w-5" /></ActionButton>
+              <ActionButton label="Weapons" onPress={cycleWeapon} small><Package className="h-5 w-5" /></ActionButton>
+              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} small><span className="text-[10px] font-bold">Jump</span></ActionButton>
+              <ActionButton label="Aim" onPress={() => usePlayerInput.getState().setAim(true)} onRelease={() => usePlayerInput.getState().setAim(false)} small><Crosshair className="h-5 w-5" /></ActionButton>
+              <ActionButton
+                label="Fire"
+                onPress={() => usePlayerInput.getState().setFire(true)}
+                onRelease={() => usePlayerInput.getState().setFire(false)}
+                primary
+              >
+                <Crosshair className="h-6 w-6" />
+              </ActionButton>
+            </>
+          )}
+
+          {layout === 'racing' && (
+            <>
+              <ActionButton label="Handbrake" onPress={() => usePlayerInput.getState().setHandbrake(true)} onRelease={() => usePlayerInput.getState().setHandbrake(false)} small><Pause className="h-4 w-4" /></ActionButton>
+              <ActionButton label="Brake" onPress={() => usePlayerInput.getState().setBrake(true)} onRelease={() => usePlayerInput.getState().setBrake(false)} small><span className="text-[10px] font-bold">Brake</span></ActionButton>
+              <ActionButton
+                label="Accelerate"
+                onPress={() => usePlayerInput.getState().setThrottle(1)}
+                onRelease={() => usePlayerInput.getState().setThrottle(0)}
+                primary
+              >
+                <Gauge className="h-6 w-6" />
+              </ActionButton>
+            </>
+          )}
+
+          {layout === 'adventure' && (
+            <>
+              <ActionButton label="Interact" onPress={() => usePlayerInput.getState().setInteract(true)} small><Zap className="h-5 w-5" /></ActionButton>
+              <ActionButton label="Inventory" onPress={onPanel} small><Package className="h-5 w-5" /></ActionButton>
+              <ActionButton
+                label="Attack"
+                onPress={() => usePlayerInput.getState().setFire(true)}
+                onRelease={() => usePlayerInput.getState().setFire(false)}
+                small
+              >
+                <Zap className="h-5 w-5" />
+              </ActionButton>
+              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} primary><span className="text-xs font-bold">Jump</span></ActionButton>
+            </>
+          )}
+
+          {layout === 'builder' && (
+            <>
+              <ActionButton label="Interact" onPress={() => usePlayerInput.getState().setInteract(true)} primary><Zap className="h-6 w-6" /></ActionButton>
+              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} small><span className="text-[10px] font-bold">Jump</span></ActionButton>
+            </>
+          )}
+        </div>
+        {is2DGame && <span className="text-[10px] text-white/50">Side view · move + jump</span>}
+      </div>
+    </div>
+  );
+}
+
+function ActionButton({
+  children,
+  label,
+  onPress,
+  onRelease,
+  primary = false,
+  small = false,
+}: {
+  children: React.ReactNode;
+  label: string;
+  onPress: () => void;
+  onRelease?: () => void;
+  primary?: boolean;
+  small?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onPointerDown={(event) => { event.preventDefault(); onPress(); }}
+      onPointerUp={() => onRelease?.()}
+      onPointerLeave={() => onRelease?.()}
+      onPointerCancel={() => onRelease?.()}
+      onContextMenu={(event) => event.preventDefault()}
+      className={`flex touch-none select-none items-center justify-center rounded-full border font-bold text-white backdrop-blur active:scale-95 ${
+        primary
+          ? 'h-16 w-16 border-white/25 bg-accent/75 shadow-glow active:bg-accent'
+          : small
+            ? 'h-11 w-11 border-white/15 bg-black/45 active:bg-white/15'
+            : 'h-14 w-14 border-white/20 bg-black/45 active:bg-white/15'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Joystick({ size, opacity, racing }: { size: number; opacity: number; racing: boolean }) {
   const [active, setActive] = useState(false);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const baseRef = useRef<HTMLDivElement | null>(null);
@@ -610,14 +1236,18 @@ function Joystick() {
     }
     setKnob({ x: dx, y: dy });
     usePlayerInput.getState().setMove(dx / radius, -dy / radius);
+    if (racing) usePlayerInput.getState().setThrottle(-dy / radius);
   };
 
   const release = () => {
     setActive(false);
     setKnob({ x: 0, y: 0 });
     usePlayerInput.getState().setMove(0, 0);
+    if (racing) usePlayerInput.getState().setThrottle(0);
     pointerId.current = null;
   };
+
+  const dimension = Math.round(128 * size);
 
   return (
     <div
@@ -635,7 +1265,8 @@ function Joystick() {
       }}
       onPointerUp={release}
       onPointerCancel={release}
-      className="relative flex h-32 w-32 touch-none items-center justify-center rounded-full border border-white/15 bg-black/35 backdrop-blur"
+      style={{ width: dimension, height: dimension, opacity }}
+      className="relative flex touch-none select-none items-center justify-center rounded-full border border-white/15 bg-black/35 backdrop-blur"
       aria-label="Movement joystick"
     >
       <div className="absolute inset-3 rounded-full border border-white/10" />

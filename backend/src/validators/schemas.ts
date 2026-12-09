@@ -66,6 +66,29 @@ export const sceneObjectSchema = z.object({
   animation2d: z.object({ frames: z.array(safeUrl).max(120), fps: z.number().min(0.1).max(60), loop: z.boolean(), state: z.string().max(40).optional() }).optional(),
   motion2d: z.object({ axis: z.enum(['x', 'y']), distance: z.number().min(0).max(10000), speed: z.number().min(0).max(100), phase: z.number().finite() }).optional(),
   spriteSheet2d: z.object({ frameWidth: z.number().int().min(1).max(8192), frameHeight: z.number().int().min(1).max(8192), columns: z.number().int().min(1).max(256), rows: z.number().int().min(1).max(256), frameCount: z.number().int().min(1).max(65536), fps: z.number().min(.1).max(60), loop: z.boolean() }).optional(),
+  motion3d: z.object({ axis: z.enum(['x', 'y', 'z']), distance: z.number().min(0).max(500), speed: z.number().min(0).max(100), phase: z.number().finite() }).optional(),
+  spin3d: z.object({ axis: z.enum(['x', 'y', 'z']), speed: z.number().min(-100).max(100) }).optional(),
+  disappear3d: z.object({ period: z.number().min(0.25).max(120), phase: z.number().finite(), duty: z.number().min(0.05).max(0.95) }).optional(),
+  enemy: z.object({
+    speed: z.number().min(0).max(40).optional(),
+    damage: z.number().min(0).max(1000).optional(),
+    health: z.number().min(1).max(100000).optional(),
+    aggro: z.number().min(1).max(200).optional(),
+    attackRange: z.number().min(0.5).max(100).optional(),
+    respawnSeconds: z.number().min(0).max(600).optional(),
+    kind: z.enum(['melee', 'ranged', 'wander']).optional(),
+  }).optional(),
+  interact: z.object({
+    type: z.enum(['resource', 'shop', 'upgrade', 'door', 'button', 'craft', 'build']),
+    label: z.string().max(80).optional(),
+    resource: z.string().max(40).optional(),
+    amount: z.number().min(0).max(100000).optional(),
+    cost: z.number().min(0).max(1000000).optional(),
+    cooldown: z.number().min(0).max(3600).optional(),
+  }).optional(),
+  finish: z.boolean().optional(),
+  damage: z.number().min(0).max(100000).optional(),
+  aiVehicle: z.object({ speed: z.number().min(0).max(100), radius: z.number().min(1).max(500), phase: z.number().finite(), lapDirection: z.union([z.literal(1), z.literal(-1)]).optional() }).optional(),
 });
 
 export const logicRuleSchema = z.object({
@@ -109,6 +132,22 @@ export const sceneSchema = z.object({
     mobileControls: z.boolean(),
     maxPlayers: z.number().int().min(1).max(100),
     roundSeconds: z.number().min(0).max(86400),
+    gameplay: z.object({
+      genre: z.enum(['obby', 'fps', 'racing', 'survival', 'simulator', 'tycoon', 'adventure', 'rpg', 'exploration', 'sandbox', 'horror']),
+      objective: z.object({
+        kind: z.enum(['collect', 'finish', 'kills', 'race', 'survive', 'build', 'tasks']),
+        label: z.string().max(120),
+        target: z.number().min(0).max(100000),
+        timeLimit: z.number().min(0).max(86400).optional(),
+        laps: z.number().int().min(1).max(99).optional(),
+      }),
+      startHealth: z.number().min(1).max(10000).optional(),
+      startAmmo: z.number().min(0).max(100000).optional(),
+      weapons: z.array(z.object({
+        name: z.string().max(60), damage: z.number().min(0).max(10000), fireRate: z.number().min(0.05).max(60),
+        ammo: z.number().int().min(0).max(100000), auto: z.boolean(),
+      })).max(8).optional(),
+    }).optional(),
     weather: z.enum(['clear', 'rain', 'snow', 'storm']).optional().default('clear'),
     timeOfDay: z.number().min(0).max(24).optional().default(12),
     dayNightCycle: z.boolean().optional().default(false),

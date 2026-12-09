@@ -5,12 +5,14 @@ import {
   CheckCircle2,
   ChevronRight,
   Download,
+  Gamepad2,
   HardDrive,
   Info,
   LogOut,
   MonitorSmartphone,
   Package,
   RefreshCw,
+  RotateCcw,
   Shield,
   Smartphone,
   Trash2,
@@ -23,6 +25,7 @@ import { platform } from '../lib/session';
 import { Avatar, Badge, Button, Card, Progress } from '../components/ui';
 import { THEME_META, THEME_NAMES, useThemeStore, type ThemeChoice } from '../store/theme';
 import { getGraphicsPreference, getGraphicsProfile, setGraphicsPreference, type GraphicsQuality } from '../lib/graphics';
+import { useControlStore } from '../store/controls';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -48,6 +51,7 @@ export default function SettingsPage() {
   const initialize = useResourcesStore((state) => state.initialize);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(() => getGraphicsPreference());
+  const controls = useControlStore();
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -130,6 +134,58 @@ export default function SettingsPage() {
               </select>
               <span className="mt-1 block text-[11px] text-white/35">Current profile: {getGraphicsProfile(graphicsQuality).quality}</span>
             </label>
+          </div>
+        </Card>
+
+        <Card>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-white/55"><Gamepad2 className="h-4 w-4" /> Game controls</h2>
+              <p className="mt-1 max-w-xl text-xs text-white/40">Camera and touch preferences are saved on this device and applied in every game.</p>
+            </div>
+            <Button size="sm" variant="secondary" onClick={controls.reset} icon={<RotateCcw className="h-3.5 w-3.5" />}>Defaults</Button>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <span className="flex items-center justify-between text-sm text-white/70">Camera sensitivity <span className="text-xs text-white/40">{controls.sensitivity.toFixed(2)}×</span></span>
+              <input type="range" min={0.2} max={3} step={0.05} value={controls.sensitivity} onChange={(event) => controls.update({ sensitivity: Number(event.target.value) })} className="mt-2 w-full accent-accent" />
+            </label>
+            <label className="block">
+              <span className="flex items-center justify-between text-sm text-white/70">Joystick size <span className="text-xs text-white/40">{Math.round(controls.joystickSize * 128)}px</span></span>
+              <input type="range" min={0.7} max={1.5} step={0.05} value={controls.joystickSize} onChange={(event) => controls.update({ joystickSize: Number(event.target.value) })} className="mt-2 w-full accent-accent" />
+            </label>
+            <label className="block">
+              <span className="flex items-center justify-between text-sm text-white/70">Control opacity <span className="text-xs text-white/40">{Math.round(controls.controlOpacity * 100)}%</span></span>
+              <input type="range" min={0.35} max={1} step={0.05} value={controls.controlOpacity} onChange={(event) => controls.update({ controlOpacity: Number(event.target.value) })} className="mt-2 w-full accent-accent" />
+            </label>
+            <label className="block">
+              <span className="label">Camera perspective</span>
+              <select value={controls.cameraPreference} onChange={(event) => controls.update({ cameraPreference: event.target.value as 'auto' | 'first' | 'third' })} className="input h-10 capitalize">
+                <option value="auto">Automatic (genre default)</option>
+                <option value="third">Third person</option>
+                <option value="first">First person</option>
+              </select>
+            </label>
+          </div>
+          <div className="mt-4 grid gap-2 border-t border-white/[0.06] pt-4 sm:grid-cols-2">
+            {([
+              ['invertY', 'Invert vertical look'],
+              ['leftHanded', 'Left-handed controls'],
+              ['showControlHints', 'Show control hints'],
+              ['sfxEnabled', 'Sound effects'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => controls.update({ [key]: !controls[key] })}
+                className="flex items-center justify-between rounded-md bg-white/[0.03] px-3.5 py-2.5 text-sm text-white/70 transition hover:bg-white/[0.06]"
+              >
+                <span>{label}</span>
+                <span className={`flex h-5 w-9 items-center rounded-full p-0.5 transition ${controls[key] ? 'bg-accent' : 'bg-white/15'}`}>
+                  <span className={`h-4 w-4 rounded-full bg-white transition ${controls[key] ? 'translate-x-4' : ''}`} />
+                </span>
+              </button>
+            ))}
           </div>
         </Card>
 

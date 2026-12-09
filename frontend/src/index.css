@@ -73,6 +73,15 @@ body {
 [data-theme='light'] [class*='bg-white/'] { background-color: rgb(31 37 49 / 4%) !important; }
 [data-theme='light'] .bg-black\/50,
 [data-theme='light'] .bg-black\/60 { color: #fff; }
+/* In-game HUD keeps light text over dark translucent game overlays. */
+[data-theme='light'] .game-shell .text-white,
+[data-theme='light'] .game-shell .text-white\/80,
+[data-theme='light'] .game-shell .text-white\/85,
+[data-theme='light'] .game-shell .text-white\/70 { color: #f4f6fb !important; }
+[data-theme='light'] .game-shell [class*='text-white/'] { color: rgb(255 255 255 / 68%) !important; }
+[data-theme='light'] .game-shell [class*='border-white/'] { border-color: rgb(255 255 255 / 12%) !important; }
+[data-theme='light'] .game-shell [class*='bg-white/'] { background-color: rgb(255 255 255 / 7%) !important; }
+[data-theme='light'] .game-shell .bg-ink-900 { background-color: #0e1017 !important; }
 [data-theme] .bg-accent { color: var(--accent-contrast, #fff) !important; }
 
 ::selection {

@@ -47,6 +47,7 @@ import {
   Textarea,
 } from '../components/ui';
 import { GameRow } from '../components/GameCard';
+import { GENRES, getGameplay } from '../player/gameplay';
 
 const REPORT_REASONS = ['Inappropriate content', 'Scam or misleading', 'Harassment', 'Spam', 'Copyright', 'Other'];
 
@@ -277,6 +278,34 @@ export default function GameDetailPage() {
           <Card>
             <h2 className="text-lg font-semibold">About this game</h2>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-white/60">{game.description || 'The creator has not added a description yet.'}</p>
+            {(() => {
+              const config = getGameplay(game.scene, game.category, game.slug);
+              const def = GENRES[config.genre];
+              return (
+                <div className="mt-4 grid gap-3 rounded-md border border-white/[0.07] bg-white/[0.02] p-3.5 sm:grid-cols-2">
+                  <div>
+                    <div className="mb-1.5 flex items-center gap-2">
+                      <Badge tone="accent">{def.label}</Badge>
+                      {config.objective.laps ? <Badge>{config.objective.laps} laps</Badge> : null}
+                      {config.objective.timeLimit ? <Badge>{Math.round(config.objective.timeLimit / 60)} min</Badge> : null}
+                    </div>
+                    <p className="text-sm font-semibold text-white/85">{config.objective.label}</p>
+                    <p className="mt-0.5 text-xs text-white/45">{def.summary}</p>
+                    <p className="mt-1 text-xs text-white/35">Goal: {config.objective.target}{config.objective.kind === 'kills' ? ' eliminations' : config.objective.kind === 'race' ? ' laps' : ''}</p>
+                  </div>
+                  <div className="grid gap-2 text-xs">
+                    <div>
+                      <p className="mb-0.5 font-semibold uppercase tracking-wide text-white/35">Desktop controls</p>
+                      <ul className="space-y-0.5 text-white/55">{def.desktop.map((line) => <li key={line}>{line}</li>)}</ul>
+                    </div>
+                    <div>
+                      <p className="mb-0.5 font-semibold uppercase tracking-wide text-white/35">Mobile controls</p>
+                      <ul className="space-y-0.5 text-white/55">{def.mobile.map((line) => <li key={line}>{line}</li>)}</ul>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
             {game.tags?.length > 0 && (
               <div className="mt-4 flex flex-wrap gap-1.5">
                 {game.tags.map((tag) => (

@@ -126,9 +126,10 @@ function skylineObbyScene(): SceneData {
     const angle = (index / 10) * Math.PI * 2;
     objects.push(kenneyObject(`cloud-tree-${index}`, 'Sky Pine', 'kenney:kenney-nature-kit:tree-pinedefaulta', Math.cos(angle) * 24, -2.5, Math.sin(angle) * 24 - 10, 5, { collidable: false }));
   }
-  objects.push(kenneyObject('finish', 'Sky Beacon', 'kenney:kenney-fantasy-town-kit-2-0:banner-red', lastPlatform.x, lastPlatform.y + 2.2, lastPlatform.z, 3, { kind: 'checkpoint', physics: 'none', collidable: false, tag: 'checkpoint' }));
+  objects.push(kenneyObject('finish', 'Sky Beacon', 'kenney:kenney-fantasy-town-kit-2-0:banner-red', lastPlatform.x, lastPlatform.y + 2.2, lastPlatform.z, 3, { kind: 'checkpoint', physics: 'none', collidable: false, tag: 'finish', finish: true }));
   return demoScene(objects, { x: 0, y: 1.6, z: 9 }, {
     skyColor: '#17213d', fogColor: '#1b2748', fogNear: 30, fogFar: 160, gravity: 26, jumpVelocity: 11, roundSeconds: 240, maxPlayers: 16,
+    gameplay: { genre: 'obby', objective: { kind: 'finish', label: 'Reach the sky beacon', target: 1, timeLimit: 240 }, startHealth: 100 },
   }, [
     { id: 'r-crystal', name: 'Crystal score', enabled: true, trigger: { type: 'collect' }, actions: [{ type: 'add_score', value: 10 }, { type: 'play_sound', value: 'coin' }] },
     { id: 'r-finish', name: 'Reach the beacon', enabled: true, trigger: { type: 'checkpoint', objectId: 'finish' }, actions: [{ type: 'show_message', value: 'You reached the sky beacon!' }, { type: 'give_coins', value: 25 }] },
@@ -163,9 +164,14 @@ function cityScene(): SceneData {
   }
   objects.push(kenneyObject('fountain', 'Central Fountain', 'kenney:kenney-fantasy-town-kit-2-0:fountain-round', 0, 0.2, -12, 5, { collidable: false }));
   objects.push(kenneyObject('npc-worker', 'City Vendor', 'kenney:kenney-mini-characters:character-worker', 5, 0.1, -5, 1.8, { kind: 'npc', tag: 'npc', physics: 'none', collidable: false }));
+  for (let index = 0; index < 6; index += 1) {
+    const angle = (index / 6) * Math.PI * 2;
+    objects.push(kenneyObject(`city-crystal-${index}`, 'City Crystal', 'kenney:kenney-space-kit:rock-crystals', Math.cos(angle) * 9, 0.8, -12 + Math.sin(angle) * 9, 1.2, { kind: 'collectible', physics: 'none', collidable: false, tag: 'coin', points: 15 }));
+  }
   objects.push(kenneyObject('checkpoint-city', 'City Checkpoint', 'kenney:kenney-fantasy-town-kit-2-0:banner-green', -14, 1.8, 12, 3, { kind: 'checkpoint', physics: 'none', collidable: false, tag: 'checkpoint' }));
   return demoScene(objects, { x: 0, y: 1.5, z: 10 }, {
     skyColor: '#11162b', fogColor: '#1a2140', fogNear: 45, fogFar: 190, sunPosition: { x: 20, y: 30, z: -20 }, ambientLight: 0.9, maxPlayers: 24, roundSeconds: 0,
+    gameplay: { genre: 'adventure', objective: { kind: 'collect', label: 'Gather the city crystals', target: 6 }, startHealth: 100 },
   }, [
     { id: 'r-checkpoint', name: 'Visit the city banner', enabled: true, trigger: { type: 'checkpoint', objectId: 'checkpoint-city' }, actions: [{ type: 'show_message', value: 'Welcome to Neon Drift City!' }] },
   ]);
@@ -187,9 +193,9 @@ function cafeScene(): SceneData {
     objects.push(kenneyObject(`chair-a-${index}`, 'Cafe Chair', 'kenney:kenney-furniture-kit:chair', x, 0.1, -2.8, 1.4, { rotation: { x: 0, y: Math.PI, z: 0 } }));
     objects.push(kenneyObject(`chair-b-${index}`, 'Cafe Chair', 'kenney:kenney-furniture-kit:chair', x, 0.1, -0.2, 1.4));
   }
-  objects.push(kenneyObject('counter', 'Cafe Counter', 'kenney:kenney-furniture-kit:kitchenbar', -3.5, 0.1, -5.4, { x: 5.5, y: 3.6, z: 3.4 }));
-  objects.push(kenneyObject('fridge', 'Cafe Fridge', 'kenney:kenney-furniture-kit:kitchenfridge', 4.8, 0.1, -5.7, { x: 3.2, y: 3.2, z: 3.2 }));
-  objects.push(kenneyObject('coffee', 'Coffee Machine', 'kenney:kenney-furniture-kit:kitchencoffeemachine', 0.8, 1.2, -5.4, 1.6, { collidable: false }));
+  objects.push(kenneyObject('counter', 'Cafe Counter', 'kenney:kenney-furniture-kit:kitchenbar', -3.5, 0.1, -5.4, { x: 5.5, y: 3.6, z: 3.4 }, { interact: { type: 'shop', label: 'Serve a customer (5 Blox)', cost: 5 } }));
+  objects.push(kenneyObject('fridge', 'Cafe Fridge', 'kenney:kenney-furniture-kit:kitchenfridge', 4.8, 0.1, -5.7, { x: 3.2, y: 3.2, z: 3.2 }, { interact: { type: 'resource', label: 'Restock supplies', resource: 'supplies', amount: 1, cooldown: 3 } }));
+  objects.push(kenneyObject('coffee', 'Coffee Machine', 'kenney:kenney-furniture-kit:kitchencoffeemachine', 0.8, 1.2, -5.4, 1.6, { collidable: false, interact: { type: 'button', label: 'Brew a coffee', cooldown: 2 } }));
   objects.push(kenneyObject('plant-a', 'Cafe Plant', 'kenney:kenney-furniture-kit:plantsmall1', -6, 0.1, 5, 2.2, { collidable: false }));
   objects.push(kenneyObject('plant-b', 'Cafe Plant', 'kenney:kenney-furniture-kit:plantsmall2', 6, 0.1, 5, 2.2, { collidable: false }));
   objects.push(kenneyObject('lamp-a', 'Cafe Lamp', 'kenney:kenney-furniture-kit:lamproundfloor', -5.8, 0.1, -4.8, 4, { kind: 'light', physics: 'none', collidable: false, intensity: 8 }));
@@ -198,6 +204,7 @@ function cafeScene(): SceneData {
   objects.push(kenneyObject('checkpoint-cafe', 'Cafe Banner', 'kenney:kenney-fantasy-town-kit-2-0:banner-green', 0, 1.8, 7, 2.4, { kind: 'checkpoint', physics: 'none', collidable: false, tag: 'checkpoint' }));
   return demoScene(objects, { x: 0, y: 1.4, z: 6 }, {
     skyColor: '#241a2b', fogColor: '#2c2033', fogNear: 18, fogFar: 70, ambientLight: 1.1, maxPlayers: 12, roundSeconds: 0,
+    gameplay: { genre: 'simulator', objective: { kind: 'tasks', label: 'Run the cafe: serve, restock and brew', target: 5 }, startHealth: 100 },
   }, [
     { id: 'r-cafe', name: 'Meet the vendor', enabled: true, trigger: { type: 'enter_area', objectId: 'vendor' }, actions: [{ type: 'show_message', value: 'Welcome to Cozy Corner Cafe!' }] },
   ]);
@@ -229,9 +236,14 @@ function wildwoodScene(): SceneData {
     objects.push(kenneyObject(`crystal-${index}`, 'Forest Crystal', 'kenney:kenney-space-kit:rock-crystals', -10 + index * 5, 0.8, -2 + (index % 2) * 3, 1.2, { kind: 'collectible', physics: 'none', collidable: false, tag: 'coin', points: 10 }));
   }
   objects.push(kenneyObject('npc-guide', 'Forest Guide', 'kenney:kenney-mini-characters:character-male-c', 3, 0.1, 7, 1.8, { kind: 'npc', tag: 'npc', physics: 'none', collidable: false }));
+  for (const [index, assetId] of ['kenney:kenney-mini-characters:character-zombie', 'kenney:kenney-mini-characters:character-raider', 'kenney:kenney-mini-characters:character-knight'].entries()) {
+    const angle = (index / 3) * Math.PI * 2 + 0.5;
+    objects.push(kenneyObject(`forest-wolf-${index}`, 'Forest Wolf', assetId, Math.cos(angle) * 20, 0.1, Math.sin(angle) * 20, 1.8, { kind: 'npc', physics: 'none', collidable: false, tag: 'enemy', enemy: { speed: 2.3, damage: 7, health: 70, aggro: 24, attackRange: 1.8, respawnSeconds: 8 } }));
+  }
   objects.push(kenneyObject('checkpoint-forest', 'Forest Checkpoint', 'kenney:kenney-fantasy-town-kit-2-0:banner-red', 0, 1.8, -14, 3, { kind: 'checkpoint', physics: 'none', collidable: false, tag: 'checkpoint' }));
   return demoScene(objects, { x: 0, y: 1.4, z: 12 }, {
     skyColor: '#9bc8dd', fogColor: '#aec3a6', fogNear: 35, fogFar: 170, ambientLight: 1.15, maxPlayers: 20, roundSeconds: 0,
+    gameplay: { genre: 'adventure', objective: { kind: 'collect', label: 'Gather the forest crystals', target: 5 }, startHealth: 100 },
   }, [
     { id: 'r-forest-crystal', name: 'Gather forest crystals', enabled: true, trigger: { type: 'collect' }, actions: [{ type: 'add_score', value: 10 }, { type: 'give_coins', value: 1 }, { type: 'show_message', value: 'Crystal collected!' }] },
     { id: 'r-forest-checkpoint', name: 'Reach the forest checkpoint', enabled: true, trigger: { type: 'checkpoint', objectId: 'checkpoint-forest' }, actions: [{ type: 'show_message', value: 'Checkpoint reached!' }] },
@@ -249,9 +261,9 @@ function circuitScene(): SceneData {
     ['race-e', -4, -2, 'kenney:kenney-car-kit:sedan-sports'],
     ['race-f', 4, -2, 'kenney:kenney-car-kit:suv-luxury'],
   ] as const;
-  for (const [id, x, z, assetId] of cars) {
-    objects.push(kenneyObject(id, 'Circuit Car', assetId, x, 0.5, z, 4, { collidable: false }));
-  }
+  cars.forEach(([id, x, z, assetId], index) => {
+    objects.push(kenneyObject(id, 'Circuit Car', assetId, x, 0.5, z, 4, { collidable: false, aiVehicle: { speed: 7 + index * 0.7, radius: 20, phase: (index / cars.length) * Math.PI * 2 } }));
+  });
   for (let index = 0; index < 16; index += 1) {
     const angle = (index / 16) * Math.PI * 2;
     objects.push(kenneyObject(`tree-${index}`, 'Track Tree', 'kenney:kenney-fantasy-town-kit-2-0:tree-high', Math.cos(angle) * 36, 0, Math.sin(angle) * 36, 6, { collidable: false }));
@@ -265,6 +277,7 @@ function circuitScene(): SceneData {
   objects.push(kenneyObject('npc-racer', 'Racer', 'kenney:kenney-mini-characters:character-male-f', 8, 0.1, 12, 1.8, { kind: 'npc', tag: 'npc', physics: 'none', collidable: false }));
   return demoScene(objects, { x: 0, y: 1.4, z: 16 }, {
     skyColor: '#7ea6c9', fogColor: '#a8bfd0', fogNear: 45, fogFar: 190, ambientLight: 1.1, walkSpeed: 11, maxPlayers: 20, roundSeconds: 300,
+    gameplay: { genre: 'racing', objective: { kind: 'race', label: 'Complete 2 laps of the circuit', target: 2, laps: 2, timeLimit: 300 }, startHealth: 100 },
   }, [
     { id: 'r-track-crystal', name: 'Collect track crystals', enabled: true, trigger: { type: 'collect' }, actions: [{ type: 'add_score', value: 10 }, { type: 'give_coins', value: 1 }] },
     { id: 'r-track-checkpoint', name: 'Pass a checkpoint', enabled: true, trigger: { type: 'checkpoint' }, actions: [{ type: 'show_message', value: 'Checkpoint!' }] },
@@ -281,7 +294,7 @@ function dungeonScene(): SceneData {
     objects.push(kenneyObject(`dungeon-wall-right-${index}`, 'Dungeon Wall', wallAsset, 10, 1.5, offset, { x: 2.6, y: 2.4, z: 2.6 }, { rotation: { x: 0, y: -Math.PI / 2, z: 0 } }));
   }
   objects.push(kenneyObject('spawn', 'Dungeon Entrance', 'kenney:kenney-nature-kit:sign', 0, 0.5, 8, 2.8, { kind: 'spawn', physics: 'none', collidable: false, tag: 'spawn', rotation: { x: 0, y: Math.PI, z: 0 } }));
-  objects.push(kenneyObject('gate', 'Dungeon Gate', 'kenney:kenney-modular-dungeon-kit-1-0:gate-door', 0, 2, -9.5, { x: 3.2, y: 2.4, z: 3.2 }));
+  objects.push(kenneyObject('gate', 'Dungeon Gate', 'kenney:kenney-modular-dungeon-kit-1-0:gate-door', 0, 2, -9.5, { x: 3.2, y: 2.4, z: 3.2 }, { finish: true }));
   for (const [id, x, z] of [['torch-a', -8, -8], ['torch-b', 8, -8], ['torch-c', -8, 6], ['torch-d', 8, 6]] as const) {
     objects.push(kenneyObject(id, 'Dungeon Lantern', 'kenney:kenney-fantasy-town-kit-2-0:lantern', x, 1.2, z, 3, { kind: 'light', physics: 'none', collidable: false, intensity: 14 }));
   }
@@ -291,7 +304,7 @@ function dungeonScene(): SceneData {
     ['monster-knight', 0, -8, 'kenney:kenney-mini-characters:character-knight'],
   ] as const;
   for (const [id, x, z, assetId] of monsters) {
-    objects.push(kenneyObject(id, 'Dungeon Dweller', assetId, x, 0.1, z, 1.8, { kind: 'npc', tag: 'npc', physics: 'none', collidable: false }));
+    objects.push(kenneyObject(id, 'Dungeon Dweller', assetId, x, 0.1, z, 1.8, { kind: 'npc', tag: 'enemy', physics: 'none', collidable: false, enemy: { speed: 2.1, damage: 12, health: 120, aggro: 24, attackRange: 1.7, respawnSeconds: 10 } }));
   }
   for (let index = 0; index < 4; index += 1) {
     objects.push(kenneyObject(`relic-${index}`, 'Dungeon Relic', 'kenney:kenney-space-kit:rock-crystals', -6 + index * 4, 0.8, 0, 1.2, { kind: 'collectible', physics: 'none', collidable: false, tag: 'coin', points: 10 }));
@@ -299,6 +312,7 @@ function dungeonScene(): SceneData {
   objects.push(kenneyObject('checkpoint-dungeon', 'Dungeon Banner', 'kenney:kenney-fantasy-town-kit-2-0:banner-red', 0, 1.8, -8.4, 2.8, { kind: 'checkpoint', physics: 'none', collidable: false, tag: 'checkpoint' }));
   return demoScene(objects, { x: 0, y: 1.4, z: 8 }, {
     skyColor: '#100e18', fogColor: '#1b1726', fogNear: 10, fogFar: 48, ambientLight: 0.45, maxPlayers: 12, roundSeconds: 0,
+    gameplay: { genre: 'horror', objective: { kind: 'collect', label: 'Recover the 4 relics and escape', target: 4 }, startHealth: 80 },
   }, [
     { id: 'r-dungeon-relic', name: 'Recover dungeon relics', enabled: true, trigger: { type: 'collect' }, actions: [{ type: 'add_score', value: 15 }, { type: 'give_coins', value: 2 }] },
     { id: 'r-dungeon-gate', name: 'Reach the dungeon gate', enabled: true, trigger: { type: 'checkpoint', objectId: 'checkpoint-dungeon' }, actions: [{ type: 'show_message', value: 'The gate stirs...' }] },
@@ -323,9 +337,11 @@ function orbitalScene(): SceneData {
   for (let index = 0; index < 4; index += 1) {
     objects.push(kenneyObject(`space-crystal-${index}`, 'Space Crystal', 'kenney:kenney-space-kit:rock-crystals', -6 + index * 4, 0.8, -4, 1.2, { kind: 'collectible', physics: 'none', collidable: false, tag: 'coin', points: 10 }));
   }
+  objects.push(kenneyObject('build-pad', 'Outpost Build Pad', 'kenney:kenney-space-kit:platform-center', 0, 0.2, 0, 4, { kind: 'model', physics: 'none', collidable: false, tag: 'interact', interact: { type: 'build', label: 'Contribute a block', amount: 1 } }));
   objects.push(kenneyObject('checkpoint-space', 'Outpost Banner', 'kenney:kenney-fantasy-town-kit-2-0:banner-green', 0, 1.8, 14, 2.8, { kind: 'checkpoint', physics: 'none', collidable: false, tag: 'checkpoint' }));
   return demoScene(objects, { x: 0, y: 1.4, z: 10 }, {
     skyColor: '#0b1026', fogColor: '#121a38', fogNear: 30, fogFar: 120, ambientLight: 0.75, maxPlayers: 16, roundSeconds: 0,
+    gameplay: { genre: 'sandbox', objective: { kind: 'build', label: 'Gather crystals and build the outpost', target: 6 }, startHealth: 100 },
   }, [
     { id: 'r-space-crystal', name: 'Collect space crystals', enabled: true, trigger: { type: 'collect' }, actions: [{ type: 'add_score', value: 10 }, { type: 'give_coins', value: 1 }] },
   ]);

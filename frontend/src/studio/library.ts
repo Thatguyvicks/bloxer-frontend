@@ -58,53 +58,346 @@ export function makeTemplateScene(template: StudioTemplate): { sceneData: SceneD
   return makeKenney3dTemplate(template, scene);
 }
 
+function objectTemplate(
+  id: string,
+  name: string,
+  assetId: string,
+  positionOrX: { x: number; y: number; z: number } | number,
+  scaleOrY: number | { x: number; y: number; z: number },
+  extraOrZ: Partial<SceneObject> | number = {},
+  scaleZ?: number | { x: number; y: number; z: number },
+  extraTail: Partial<SceneObject> = {},
+): SceneObject {
+  // Supports both (position, scale, extra) and the compact (x, y, z, scale, extra) form.
+  const positional = typeof positionOrX === 'number';
+  const position = positional
+    ? { x: positionOrX as number, y: scaleOrY as number, z: extraOrZ as number }
+    : positionOrX;
+  const scale = positional ? (scaleZ as number | { x: number; y: number; z: number }) : (scaleOrY as number | { x: number; y: number; z: number });
+  const extra: Partial<SceneObject> = positional ? extraTail : (extraOrZ as Partial<SceneObject>);
+  const asset = KENNEY_ASSETS.find((item) => item.id === assetId);
+  const baseScale = typeof scale === 'number'
+    ? (() => {
+        const fit = asset?.dimensions ? Math.max(asset.dimensions.x, asset.dimensions.y, asset.dimensions.z) : 1;
+        const factor = fit > 0 ? scale / fit : 1;
+        return { x: factor, y: factor, z: factor };
+      })()
+    : scale;
+  return {
+    id,
+    name,
+    kind: extra.kind ?? 'model',
+    assetId,
+    position,
+    rotation: { x: 0, y: 0, z: 0 },
+    scale: baseScale,
+    color: '#ffffff',
+    material: 'plastic',
+    transparency: 0,
+    visible: true,
+    physics: 'static',
+    collidable: true,
+    ...extra,
+  };
+}
+
+function characterAsset(seed: number) {
+  const pool = KENNEY_ASSETS.filter((asset) => asset.type === 'character');
+  return pool[seed % Math.max(1, pool.length)]?.id ?? 'kenney:kenney-mini-characters:character-male-c';
+}
+
+function pickAsset(category: string, seed: number) {
+  const pool = KENNEY_ASSETS.filter((asset) => asset.category === category && asset.type !== 'character');
+  return pool[seed % Math.max(1, pool.length)]?.id ?? KENNEY_ASSETS[0]!.id;
+}
+
+function coin(id: string, x: number, y: number, z: number, points = 10): SceneObject {
+  return objectTemplate(id, 'Collectible', 'kenney:kenney-space-kit:rock-crystals', { x, y, z }, 0.9, {
+    kind: 'collectible', physics: 'none', collidable: false, tag: 'coin', points,
+  });
+}
+
+function checkpoint(id: string, x: number, z: number, color = 'green'): SceneObject {
+  return objectTemplate(id, 'Checkpoint', `kenney:kenney-fantasy-town-kit-2-0:banner-${color}`, { x, y: 1.7, z }, 2.8, {
+    kind: 'checkpoint', physics: 'none', collidable: false, tag: 'checkpoint',
+  });
+}
+
+function finish(id: string, x: number, y: number, z: number): SceneObject {
+  return objectTemplate(id, 'Finish Beacon', 'kenney:kenney-fantasy-town-kit-2-0:banner-red', { x, y, z }, 3.2, {
+    kind: 'checkpoint', physics: 'none', collidable: false, tag: 'finish', finish: true,
+  });
+}
+
+function enemy(id: string, x: number, z: number, seed: number, config: SceneObject['enemy'] = {}): SceneObject {
+  return objectTemplate(id, 'Hostile', characterAsset(seed), { x, y: 0.1, z }, 1.8, {
+    kind: 'npc', physics: 'none', collidable: false, tag: 'enemy',
+    enemy: { speed: 2.6, damage: 8, health: 70, aggro: 24, attackRange: 1.8, respawnSeconds: 6, ...config },
+  });
+}
+
+function interactable(
+  id: string,
+  name: string,
+  assetId: string,
+  x: number,
+  y: number,
+  z: number,
+  interact: NonNullable<SceneObject['interact']>,
+  scale = 2,
+): SceneObject {
+  return objectTemplate(id, name, assetId, { x, y, z }, scale, {
+    kind: 'model', physics: 'none', collidable: false, tag: 'interact', interact,
+  });
+}
+
+function movingPlatform(id: string, x: number, y: number, z: number, axis: 'x' | 'y' | 'z', distance: number, speed: number, phase = 0, disappear = false): SceneObject {
+  return objectTemplate(id, 'Moving Platform', pickAsset('Architecture', id.length), { x, y, z }, { x: 4.4, y: 0.45, z: 4.4 }, {
+    tag: 'ground', physics: 'static', collidable: true,
+    motion3d: { axis, distance, speed, phase },
+    ...(disappear ? { disappear3d: { period: 5.5, phase: Math.abs(phase) % 5.5, duty: 0.62 } } : {}),
+  });
+}
+
 function makeKenney3dTemplate(template: StudioTemplate, scene: SceneData): { sceneData: SceneData; settings: GameSettingsData } {
-  const [id] = template.id.split('-3d');
-  const choices = threeDDefinitions.find(([key]) => key === template.id)?.[4] ?? ['Nature','Buildings','Props'];
-  const pick = (category: string, index: number) => {
-    const pool = KENNEY_ASSETS.filter((asset) => asset.category === category);
-    if (!pool.length) return undefined;
-    return pool[(index * 37 + template.id.length * 11) % pool.length];
+  const id = template.id.replace(/-3d$/, '');
+  const objects: SceneObject[] = [];
+  const floorAsset = id === 'horror' ? 'kenney:kenney-furniture-kit:floorfull' : 'kenney:kenney-nature-kit:ground-grass';
+  const spawnY = 0.7;
+  const spawnZ = id === 'racing' ? 28 : 10;
+  objects.push(objectTemplate('spawn', 'Player Spawn', 'kenney:kenney-nature-kit:sign', { x: 0, y: spawnY, z: spawnZ }, 2.8, {
+    kind: 'spawn', physics: 'none', collidable: false, tag: 'spawn', rotation: { x: 0, y: Math.PI, z: 0 },
+  }));
+
+  const addGround = (size: number, asset = floorAsset) => {
+    objects.push(objectTemplate('world-floor', 'Walkable World', asset, { x: 0, y: -0.15, z: 0 }, { x: size, y: 0.1, z: size }, {
+      kind: 'terrain', tag: 'ground', collidable: true, material: id === 'horror' ? 'stone' : 'grass',
+    }));
   };
-  const objects: SceneObject[] = [{
-    id:'spawn',name:'Player Spawn',kind:'spawn',assetId:'kenney:kenney-nature-kit:sign',position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},color:'#ffffff',material:'plastic',transparency:0,visible:true,physics:'none',collidable:false,tag:'spawn',
-  },{
-    id:'world-floor',name:'Walkable World',kind:'terrain',assetId:'kenney:kenney-modular-dungeon-kit-1-0:template-floor-big',position:{x:0,y:-0.2,z:0},rotation:{x:0,y:0,z:0},scale:{x:8,y:0.08,z:8},color:'#ffffff',material:'stone',transparency:0,visible:true,physics:'static',collidable:true,tag:'ground',
-  }];
-  let index = 0;
-  const add = (category: string, count: number, region = 1) => {
-    for (let i=0;i<count;i++) {
-      const asset = pick(category, i + (category==='Nature'?index:0)); if (!asset) continue;
-      const angle = (i / Math.max(count,1)) * Math.PI * 2 + index * .71;
-      const radius = 8 + (i % 3) * 7;
-      const x = Math.cos(angle) * radius * region;
-      const z = Math.sin(angle) * radius * region;
-      const scale = category==='Characters' ? .8 : category==='Nature' ? .7 + (i%3)*.16 : .85;
-      objects.push({id:`kenney-${index++}`,name:asset.name,kind:asset.kind as SceneObject['kind'],assetId:asset.id,position:{x,y:0,z},rotation:{x:0,y:(i%4)*Math.PI/2,z:0},scale:{x:scale,y:scale,z:scale},color:'#ffffff',material:'plastic',transparency:0,visible:true,physics:'static',collidable:asset.kind==='model',tag:asset.kind==='npc'?'npc':undefined});
+
+  let gameplay: NonNullable<SceneData['world']['gameplay']>;
+  let skyColor = '#9bc8dd';
+  let fogColor = '#aec3a6';
+  let fogNear = 30;
+  let fogFar = 160;
+  let roundSeconds = 0;
+
+  switch (id) {
+    case 'obby': {
+      addGround(18, 'kenney:kenney-space-kit:platform-large');
+      for (let index = 0; index < 11; index += 1) {
+        const x = Math.sin(index * 0.85) * 5.5;
+        const z = 6 - index * 4.2;
+        const y = 0.8 + index * 1.05;
+        const platform = index === 3 || index === 7
+          ? movingPlatform(`platform-${index}`, x, y, z, index === 3 ? 'x' : 'y', index === 3 ? 2.2 : 1.1, 1.1, index)
+          : movingPlatform(`platform-${index}`, x, y, z, 'y', 0, 0, 0, index === 5 || index === 9);
+        objects.push(platform);
+        if (index % 2 === 0) objects.push(coin(`obby-coin-${index}`, x, y + 1.2, z));
+        if (index === 3 || index === 7) objects.push(checkpoint(`obby-checkpoint-${index}`, x, z));
+      }
+      for (const [hazardIndex, z] of [[2, -1.5], [6, -16]] as const) {
+        objects.push(objectTemplate(`spinner-${hazardIndex}`, 'Rotating Hazard', pickAsset('Architecture', 4), { x: 0, y: 2.1, z }, { x: 7, y: 0.3, z: 0.3 }, {
+          physics: 'none', collidable: false, tag: 'hazard', damage: 35, spin3d: { axis: 'y', speed: 1.6 },
+        }));
+      }
+      objects.push(finish('obby-finish', 0, 12.2, -36));
+      gameplay = { genre: 'obby', objective: { kind: 'finish', label: 'Reach the sky beacon', target: 1, timeLimit: 240 }, startHealth: 100 };
+      skyColor = '#17213d'; fogColor = '#1b2748'; fogNear = 25; fogFar = 150; roundSeconds = 240;
+      break;
     }
-  };
-    for (const category of choices) {
-      const count = category === 'Nature' ? (id === 'obby' ? 5 : 12)
-        : category === 'Buildings' ? 6
-          : category === 'Architecture' ? (id === 'horror' || id === 'fps' ? 14 : 4)
-            : category === 'Weapons' ? (id === 'fps' ? 4 : 1)
-              : category === 'Vehicles' ? (id === 'racing' ? 8 : 2)
-                : category === 'Characters' ? 2
-                  : category === 'Furniture' ? 4
-                    : category === 'Environments' ? 6 : 8;
-      add(category, count, category === 'Characters' ? .55 : category === 'Props' ? .8 : 1.15);
+    case 'fps': {
+      addGround(70, 'kenney:kenney-modular-dungeon-kit-1-0:template-floor-big');
+      for (let index = 0; index < 9; index += 1) {
+        const angle = (index / 9) * Math.PI * 2;
+        objects.push(enemy(`fps-enemy-${index}`, Math.cos(angle) * (12 + (index % 3) * 5), Math.sin(angle) * (12 + (index % 3) * 5), index, { health: 80, damage: 7, speed: 3.4, aggro: 30 }));
+      }
+      for (let index = 0; index < 8; index += 1) {
+        const angle = (index / 8) * Math.PI * 2;
+        objects.push(objectTemplate(`cover-${index}`, 'Arena Cover', pickAsset('Architecture', index), { x: Math.cos(angle) * 18, y: 0.8, z: Math.sin(angle) * 18 }, { x: 4, y: 1.6, z: 4 }, { collidable: true, tag: 'cover' }));
+      }
+      objects.push(interactable('ammo-crate', 'Ammo Crate', 'kenney:kenney-space-kit:barrels', 0, 0.6, -8, { type: 'resource', label: 'Restock ammunition', resource: 'ammo', amount: 30, cooldown: 20 }));
+      gameplay = { genre: 'fps', objective: { kind: 'kills', label: 'Eliminate all hostiles', target: 9, timeLimit: 300 }, startHealth: 150, startAmmo: 30, weapons: [
+        { name: 'Rifle', damage: 26, fireRate: 7, ammo: 30, auto: true },
+        { name: 'Pistol', damage: 38, fireRate: 3, ammo: 12, auto: false },
+        { name: 'SMG', damage: 15, fireRate: 12, ammo: 45, auto: true },
+      ] };
+      skyColor = '#191c2b'; fogColor = '#22263a'; fogNear = 25; fogFar = 110; roundSeconds = 300;
+      break;
     }
-  const rewards = KENNEY_ASSETS.filter((asset) => /coin|gem|crystal|diamond|star|chest/i.test(`${asset.name} ${asset.tags.join(' ')}`));
-  for (let i=0;i<5;i++) {
-    const asset = rewards[i % Math.max(rewards.length,1)] ?? KENNEY_ASSETS.find((item) => item.name === 'Rock Crystals'); if (!asset) break;
-    objects.push({id:`reward-${i}`,name:'Collectible',kind:'collectible',assetId:asset.id,position:{x:-12+i*6,y:.9,z:3},rotation:{x:0,y:0,z:0},scale:{x:.55,y:.55,z:.55},color:'#ffffff',material:'plastic',transparency:0,visible:true,physics:'none',collidable:false,tag:'coin',points:10});
+    case 'racing': {
+      addGround(110, 'kenney:kenney-fantasy-town-kit-2-0:road');
+      for (let index = 0; index < 5; index += 1) {
+        const angle = (index / 5) * Math.PI * 2;
+        objects.push(checkpoint(`race-checkpoint-${index}`, Math.cos(angle) * 24, Math.sin(angle) * 24));
+      }
+      for (let index = 0; index < 5; index += 1) {
+        const angle = (index / 5) * Math.PI * 2 + 0.45;
+        objects.push(objectTemplate(`ai-car-${index}`, 'AI Racer', `kenney:kenney-car-kit:${['race', 'race-future', 'kart-oopi', 'kart-oozi', 'sedan-sports'][index]}`, { x: 0, y: 0.3, z: 0 }, 4.2, {
+          physics: 'none', collidable: false, aiVehicle: { speed: 8.5 + index * 0.8, radius: 24, phase: angle },
+        }));
+      }
+      for (let index = 0; index < 12; index += 1) {
+        const angle = (index / 12) * Math.PI * 2;
+        objects.push(objectTemplate(`track-tree-${index}`, 'Trackside Tree', 'kenney:kenney-fantasy-town-kit-2-0:tree-high', { x: Math.cos(angle) * 46, y: 0, z: Math.sin(angle) * 46 }, 6, { collidable: false }));
+      }
+      gameplay = { genre: 'racing', objective: { kind: 'race', label: 'Complete 2 laps', target: 2, laps: 2, timeLimit: 360 }, startHealth: 100 };
+      skyColor = '#7ea6c9'; fogColor = '#a8bfd0'; fogNear = 50; fogFar = 220; roundSeconds = 360;
+      break;
+    }
+    case 'survival': {
+      addGround(70);
+      for (let index = 0; index < 7; index += 1) {
+        const angle = (index / 7) * Math.PI * 2;
+        objects.push(interactable(`wood-node-${index}`, 'Wood Pile', pickAsset('Nature', index), Math.cos(angle) * 17, 0, Math.sin(angle) * 17, { type: 'resource', label: 'Gather wood', resource: 'wood', amount: 1, cooldown: 3 }, 2.4));
+      }
+      objects.push(interactable('campfire', 'Campfire Build Site', 'kenney:kenney-nature-kit:campfire-logs', 0, 0.2, 0, { type: 'craft', label: 'Build campfire (5 wood)', resource: 'campfire', amount: 5 }, 3.2));
+      for (let index = 0; index < 5; index += 1) {
+        const angle = (index / 5) * Math.PI * 2 + 0.4;
+        objects.push(enemy(`survival-enemy-${index}`, Math.cos(angle) * 26, Math.sin(angle) * 26, index + 2, { health: 90, damage: 9, speed: 2.4, aggro: 28 }));
+      }
+      for (let index = 0; index < 5; index += 1) {
+        const angle = (index / 5) * Math.PI * 2;
+        objects.push(coin(`survival-coin-${index}`, Math.cos(angle) * 10, 1, Math.sin(angle) * 10));
+      }
+      objects.push(objectTemplate('tent', 'Shelter Tent', 'kenney:kenney-nature-kit:tent-detailedopen', -8, 0, 6, 5, { collidable: false }));
+      gameplay = { genre: 'survival', objective: { kind: 'tasks', label: 'Gather wood and build a campfire', target: 8, timeLimit: 180 }, startHealth: 100 };
+      skyColor = '#718b9c'; fogColor = '#899a89'; fogNear = 22; fogFar = 120; roundSeconds = 180;
+      break;
+    }
+    case 'simulation': {
+      addGround(70, 'kenney:kenney-fantasy-town-kit-2-0:road');
+      const stations = [
+        ['sim-shop', 'Supply Shop', 'kenney:kenney-furniture-kit:kitchenbar', { type: 'shop' as const, label: 'Buy supplies (5 Blox)', cost: 5, resource: 'supplies', amount: 2, cooldown: 2 }],
+        ['sim-farm', 'Garden Plot', pickAsset('Nature', 5), { type: 'resource' as const, label: 'Harvest produce', resource: 'produce', amount: 2, cooldown: 2 }],
+        ['sim-upgrade', 'Upgrade Bench', 'kenney:kenney-furniture-kit:kitchencoffeemachine', { type: 'upgrade' as const, label: 'Upgrade tools (25 Blox)', cost: 25 }],
+        ['sim-delivery', 'Delivery Pad', 'kenney:kenney-space-kit:platform-center', { type: 'button' as const, label: 'Complete delivery job', cooldown: 1 }],
+      ] as const;
+      stations.forEach(([stationId, name, assetId, interact], index) => {
+        const angle = (index / stations.length) * Math.PI * 2;
+        objects.push(interactable(stationId, name, assetId, Math.cos(angle) * 16, 0.2, Math.sin(angle) * 16, interact));
+      });
+      for (const [buildingIndex, angle] of [[0, 0], [1, 2.1], [2, 4.2]] as const) {
+        objects.push(objectTemplate(`shop-building-${buildingIndex}`, 'Town Building', 'kenney:kenney-space-kit:structure', Math.cos(angle) * 28, 1, Math.sin(angle) * 28, { x: 8, y: 7, z: 7 }, { collidable: false }));
+      }
+      for (let index = 0; index < 5; index += 1) objects.push(coin(`sim-coin-${index}`, -8 + index * 4, 1, -12));
+      gameplay = { genre: 'simulator', objective: { kind: 'tasks', label: 'Complete jobs and upgrade your operation', target: 8 }, startHealth: 100 };
+      skyColor = '#8bb7d1'; fogColor = '#b3c8d2'; fogNear = 35; fogFar = 170;
+      break;
+    }
+    case 'adventure': {
+      addGround(80);
+      for (let index = 0; index < 22; index += 1) {
+        const angle = (index / 22) * Math.PI * 2;
+        objects.push(objectTemplate(`tree-${index}`, 'Forest Tree', pickAsset('Nature', index), Math.cos(angle) * (16 + index % 4 * 5), 0, Math.sin(angle) * (16 + index % 4 * 5), 4, { collidable: false }));
+      }
+      for (let index = 0; index < 8; index += 1) {
+        const angle = (index / 8) * Math.PI * 2;
+        objects.push(coin(`adventure-coin-${index}`, Math.cos(angle) * 12, 1.1, Math.sin(angle) * 12));
+      }
+      for (let index = 0; index < 4; index += 1) {
+        const angle = (index / 4) * Math.PI * 2 + 0.3;
+        objects.push(enemy(`adventure-enemy-${index}`, Math.cos(angle) * 20, Math.sin(angle) * 20, index + 4, { health: 70, damage: 8, speed: 2.3 }));
+      }
+      objects.push(checkpoint('adventure-checkpoint-0', -16, 4));
+      objects.push(checkpoint('adventure-checkpoint-1', 16, -4));
+      objects.push(finish('adventure-finish', 0, 2, -30));
+      objects.push(interactable('adventure-chest', 'Supply Chest', 'kenney:kenney-furniture-kit:kitchenfridge', 8, 0.6, 6, { type: 'resource', label: 'Open supply chest', resource: 'supplies', amount: 1 }, 2));
+      gameplay = { genre: 'adventure', objective: { kind: 'collect', label: 'Collect the forest treasure', target: 8 }, startHealth: 100 };
+      skyColor = '#9bc8dd'; fogColor = '#aec3a6'; fogNear = 35; fogFar = 170;
+      break;
+    }
+    case 'rpg': {
+      addGround(70);
+      for (let index = 0; index < 6; index += 1) {
+        const angle = (index / 6) * Math.PI * 2;
+        objects.push(objectTemplate(`rpg-house-${index}`, 'Village House', 'kenney:kenney-space-kit:structure', Math.cos(angle) * 22, 1, Math.sin(angle) * 22, { x: 7, y: 6, z: 7 }, { collidable: false }));
+      }
+      for (let index = 0; index < 5; index += 1) {
+        const angle = (index / 5) * Math.PI * 2 + 0.5;
+        objects.push(enemy(`rpg-enemy-${index}`, Math.cos(angle) * 14, Math.sin(angle) * 14, index + 7, { health: 100, damage: 10, speed: 2.5, aggro: 26 }));
+      }
+      for (let index = 0; index < 3; index += 1) objects.push(coin(`relic-${index}`, -8 + index * 8, 1.1, 0, 25));
+      objects.push(interactable('rpg-vendor', 'Village Merchant', characterAsset(3), 0, 0.1, 8, { type: 'shop', label: 'Buy health potion (10 Blox)', cost: 10 }, 1.8));
+      gameplay = { genre: 'rpg', objective: { kind: 'kills', label: 'Defeat the guardians', target: 5 }, startHealth: 120 };
+      skyColor = '#b9c9dd'; fogColor = '#c6c0a8'; fogNear = 35; fogFar = 150;
+      break;
+    }
+    case 'exploration': {
+      addGround(90, 'kenney:kenney-space-kit:platform-large');
+      for (let index = 0; index < 4; index += 1) {
+        const angle = (index / 4) * Math.PI * 2;
+        objects.push(checkpoint(`landmark-${index}`, Math.cos(angle) * 26, Math.sin(angle) * 26, index % 2 ? 'red' : 'green'));
+        objects.push(objectTemplate(`landmark-rock-${index}`, 'Landmark Rock', pickAsset('Nature', index + 9), Math.cos(angle) * 30, 1, Math.sin(angle) * 30, 7, { collidable: false }));
+      }
+      for (let index = 0; index < 8; index += 1) {
+        const angle = (index / 8) * Math.PI * 2 + 0.2;
+        objects.push(coin(`artifact-${index}`, Math.cos(angle) * 14, 1.1, Math.sin(angle) * 14, 15));
+      }
+      objects.push(objectTemplate('rover', 'Exploration Rover', 'kenney:kenney-space-kit:rover', 6, 0.4, 4, 4, { collidable: false }));
+      gameplay = { genre: 'exploration', objective: { kind: 'collect', label: 'Chart the region and gather artifacts', target: 8 }, startHealth: 100 };
+      skyColor = '#17213d'; fogColor = '#1b2748'; fogNear = 35; fogFar = 190;
+      break;
+    }
+    case 'sandbox': {
+      addGround(80, 'kenney:kenney-space-kit:platform-large');
+      objects.push(interactable('build-pad', 'Build Pad', 'kenney:kenney-space-kit:platform-center', 0, 0.2, 0, { type: 'build', label: 'Contribute a block (2 blocks)', amount: 2 }, 4));
+      for (let index = 0; index < 8; index += 1) {
+        const angle = (index / 8) * Math.PI * 2;
+        objects.push(objectTemplate(`block-${index}`, 'Build Block', pickAsset('Props', index), Math.cos(angle) * 12, 0.3, Math.sin(angle) * 12, 1.4, { collidable: false, tag: 'build-block' }));
+      }
+      objects.push(objectTemplate('hangar', 'Outpost Hangar', 'kenney:kenney-space-kit:hangar-largea', -18, 2, -16, { x: 14, y: 9, z: 18 }, { collidable: false }));
+      objects.push(objectTemplate('rocket', 'Rocket', 'kenney:kenney-space-kit:rocket-basea', 16, 2, -16, 8, { collidable: false }));
+      for (let index = 0; index < 4; index += 1) objects.push(coin(`sandbox-coin-${index}`, -6 + index * 4, 1, -4));
+      gameplay = { genre: 'sandbox', objective: { kind: 'build', label: 'Gather blocks and build at the pad', target: 6 }, startHealth: 100 };
+      skyColor = '#0b1026'; fogColor = '#121a38'; fogNear = 35; fogFar = 170;
+      break;
+    }
+    case 'horror':
+    default: {
+      addGround(50, 'kenney:kenney-furniture-kit:floorfull');
+      for (let index = 0; index < 7; index += 1) {
+        const z = 6 - index * 4;
+        objects.push(objectTemplate(`wall-left-${index}`, 'Dungeon Wall', 'kenney:kenney-modular-dungeon-kit-1-0:template-wall', -8, 1.5, z, { x: 2.4, y: 2.4, z: 2.4 }, { collidable: true }));
+        objects.push(objectTemplate(`wall-right-${index}`, 'Dungeon Wall', 'kenney:kenney-modular-dungeon-kit-1-0:template-wall', 8, 1.5, z, { x: 2.4, y: 2.4, z: 2.4 }, { collidable: true }));
+      }
+      objects.push(objectTemplate('dungeon-gate', 'Exit Gate', 'kenney:kenney-modular-dungeon-kit-1-0:gate-door', 0, 2, -20, { x: 3.2, y: 2.4, z: 3.2 }, { collidable: false, tag: 'exit' }));
+      for (let index = 0; index < 3; index += 1) {
+        objects.push(objectTemplate(`key-${index}`, 'Dungeon Key', 'kenney:kenney-space-kit:rock-crystals', { x: -5 + index * 5, y: 1, z: 2 - index * 7 }, 1.2, { kind: 'collectible', physics: 'none', collidable: false, tag: 'key', points: 50 }));
+      }
+      for (let index = 0; index < 4; index += 1) {
+        objects.push(enemy(`horror-enemy-${index}`, -3 + index * 2, -4 - index * 4, index + 11, { health: 130, damage: 14, speed: 2.1, aggro: 24, attackRange: 1.7 }));
+      }
+      objects.push(finish('horror-exit', 0, 2, -20));
+      gameplay = { genre: 'horror', objective: { kind: 'collect', label: 'Recover the 3 lost keys and escape', target: 3 }, startHealth: 80 };
+      skyColor = '#100e18'; fogColor = '#1b1726'; fogNear = 10; fogFar = 48;
+      break;
+    }
   }
-  for (let i=0;i<3;i++) objects.push({id:`checkpoint-${i}`,name:`Checkpoint ${i+1}`,kind:'checkpoint',assetId:i%2?'kenney:kenney-fantasy-town-kit-2-0:banner-red':'kenney:kenney-fantasy-town-kit-2-0:banner-green',position:{x:-18+i*18,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:.8,y:.8,z:.8},color:'#ffffff',material:'plastic',transparency:0,visible:true,physics:'none',collidable:false,tag:'checkpoint'});
-  scene.world={...scene.world,gameMode:'3d',skyColor:id==='horror'?'#171827':id==='space'?'#10172d':'#9bc8dd',fogColor:id==='horror'?'#292638':'#aec3a6',fogNear:20,fogFar:id==='horror'?65:150,walkSpeed:id==='racing'?11:8,maxPlayers:20,roundSeconds:0};
-  scene.spawn.position={x:0,y:0,z:0}; scene.objects=objects;
-  scene.rules=[{id:'collect-pickups',name:'Collect rewards',enabled:true,trigger:{type:'collect'},actions:[{type:'add_score',value:10},{type:'give_coins',value:1},{type:'show_message',value:'Collected!'}]},{id:'checkpoint-reached',name:'Reach a checkpoint',enabled:true,trigger:{type:'checkpoint'},actions:[{type:'show_message',value:'Checkpoint reached'}]},{id:'round-begin',name:'Begin adventure',enabled:true,trigger:{type:'round_start'},actions:[{type:'show_message',value:`Welcome to ${template.name}`}]}];
-  scene.studio={templateId:template.id,templateName:template.name,characters:[],assetFavorites:[]};
-  return {sceneData:scene,settings:{...DEFAULT_GAME_SETTINGS,category:template.genre}};
+
+  scene.world = {
+    ...scene.world,
+    gameMode: '3d',
+    skyColor,
+    fogColor,
+    fogNear,
+    fogFar,
+    gravity: id === 'obby' ? 26 : 24,
+    jumpVelocity: id === 'obby' ? 11 : 9,
+    walkSpeed: id === 'racing' ? 12 : 8,
+    roundSeconds,
+    maxPlayers: 20,
+    gameplay,
+  };
+  scene.spawn.position = { x: 0, y: spawnY + 1.1, z: spawnZ };
+  scene.objects = objects;
+  scene.rules = [
+    { id: 'collect-pickups', name: 'Collect rewards', enabled: true, trigger: { type: 'collect' }, actions: [{ type: 'add_score', value: 10 }, { type: 'give_coins', value: 1 }, { type: 'show_message', value: 'Collected!' }] },
+    { id: 'checkpoint-reached', name: 'Reach a checkpoint', enabled: true, trigger: { type: 'checkpoint' }, actions: [{ type: 'show_message', value: 'Checkpoint reached' }] },
+    { id: 'round-begin', name: 'Begin game', enabled: true, trigger: { type: 'round_start' }, actions: [{ type: 'show_message', value: `Welcome to ${template.name}` }] },
+  ];
+  scene.studio = { templateId: template.id, templateName: template.name, characters: [], assetFavorites: [] };
+  return { sceneData: scene, settings: { ...DEFAULT_GAME_SETTINGS, category: template.genre } };
 }
 
 export function makeCharacterInstance(preset: CharacterPreset) {

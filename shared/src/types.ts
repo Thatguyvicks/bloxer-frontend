@@ -26,6 +26,44 @@ export interface Vec3 {
   z: number;
 }
 
+/** High-level gameplay identity used to pick controllers, HUD and objectives. */
+export type GameGenre =
+  | 'obby'
+  | 'fps'
+  | 'racing'
+  | 'survival'
+  | 'simulator'
+  | 'tycoon'
+  | 'adventure'
+  | 'rpg'
+  | 'exploration'
+  | 'sandbox'
+  | 'horror';
+
+export type ObjectiveKind = 'collect' | 'finish' | 'kills' | 'race' | 'survive' | 'build' | 'tasks';
+
+export interface GameplayConfig {
+  genre: GameGenre;
+  objective: {
+    kind: ObjectiveKind;
+    label: string;
+    target: number;
+    /** Optional per-round time limit in seconds. */
+    timeLimit?: number;
+    /** Race lap count, when relevant. */
+    laps?: number;
+  };
+  startHealth?: number;
+  startAmmo?: number;
+  weapons?: Array<{
+    name: string;
+    damage: number;
+    fireRate: number;
+    ammo: number;
+    auto: boolean;
+  }>;
+}
+
 export type PrimitiveKind =
   | 'box'
   | 'sphere'
@@ -85,6 +123,39 @@ export interface SceneObject {
   animation2d?: { frames: string[]; fps: number; loop: boolean; state?: string };
   motion2d?: { axis: 'x' | 'y'; distance: number; speed: number; phase: number };
   spriteSheet2d?: { frameWidth: number; frameHeight: number; columns: number; rows: number; frameCount: number; fps: number; loop: boolean };
+
+  /* ---------- Optional 3D gameplay behaviour (backwards compatible) ---------- */
+  /** Sinusoidal movement for elevators, moving platforms and patrol props. */
+  motion3d?: { axis: 'x' | 'y' | 'z'; distance: number; speed: number; phase: number };
+  /** Constant spin for rotating obstacles and decorative props. */
+  spin3d?: { axis: 'x' | 'y' | 'z'; speed: number };
+  /** Platforms that phase in and out. */
+  disappear3d?: { period: number; phase: number; duty: number };
+  /** Enemy behaviour. When present the object is simulated by the gameplay layer. */
+  enemy?: {
+    speed?: number;
+    damage?: number;
+    health?: number;
+    aggro?: number;
+    attackRange?: number;
+    respawnSeconds?: number;
+    kind?: 'melee' | 'ranged' | 'wander';
+  };
+  /** Player-triggered world interaction. */
+  interact?: {
+    type: 'resource' | 'shop' | 'upgrade' | 'door' | 'button' | 'craft' | 'build';
+    label?: string;
+    resource?: string;
+    amount?: number;
+    cost?: number;
+    cooldown?: number;
+  };
+  /** Marks the final objective object. */
+  finish?: boolean;
+  /** Marks a surface that damages the player on contact. */
+  damage?: number;
+  /** Marks a drivable AI vehicle for racing. */
+  aiVehicle?: { speed: number; radius: number; phase: number; lapDirection?: 1 | -1 };
 }
 
 export type MaterialKind =
@@ -150,6 +221,8 @@ export interface WorldSettings {
   mobileControls: boolean;
   maxPlayers: number;
   roundSeconds: number;
+  /** Optional genre and objective metadata. Older scenes omit it and fall back to heuristics. */
+  gameplay?: GameplayConfig;
   /** Optional environment controls; absent values preserve existing saved scenes. */
   weather?: 'clear' | 'rain' | 'snow' | 'storm';
   timeOfDay?: number;

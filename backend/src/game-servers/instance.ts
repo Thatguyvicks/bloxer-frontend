@@ -312,6 +312,26 @@ export class GameInstance {
     });
   }
 
+  private lastCombatAt = new Map<string, number>();
+
+  /** Client-simulated combat awards a small, rate-limited score so the shared leaderboard stays in sync. */
+  handleCombat(socketId: string, kind: string) {
+    const player = this.players.get(socketId);
+    if (!player) return;
+    const now = Date.now();
+    if (now - (this.lastCombatAt.get(socketId) ?? 0) < 250) return;
+    this.lastCombatAt.set(socketId, now);
+    const points = kind === 'kill' ? 100 : 10;
+    player.score = Math.max(0, player.score + points);
+    this.io.to(this.room()).emit(SOCKET_EVENTS.SCORE, { userId: player.userId, score: player.score, coins: player.coins });
+    this.io.to(this.room()).emit(SOCKET_EVENTS.EVENT, {
+      type: 'combat',
+      userId: player.userId,
+      points,
+      score: player.score,
+    });
+  }
+
   async handleCollect(socketId: string, objectId: string) {
     const player = this.players.get(socketId);
     if (!player || !objectId) return;
