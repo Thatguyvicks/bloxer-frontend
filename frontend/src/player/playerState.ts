@@ -14,6 +14,7 @@ export interface MutablePlayerState {
   inVehicle: boolean;
   crouching: boolean;
   aiming: boolean;
+  animation: 'idle' | 'walk' | 'run' | 'jump';
   lastDamageAt: number;
 }
 
@@ -28,5 +29,6 @@ export const playerState: MutablePlayerState = {
   inVehicle: false,
   crouching: false,
   aiming: false,
+  animation: 'idle',
   lastDamageAt: 0,
 };

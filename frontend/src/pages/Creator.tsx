@@ -17,7 +17,7 @@ import type { CreatorAnalytics, CreatorEarnings } from '../lib/types';
 import { fetchBanks, fetchCreatorAnalytics, fetchCreatorEarnings, requestPayout } from '../lib/endpoints';
 import { useAuthStore } from '../store/auth';
 import { toast } from '../store/ui';
-import { assetUrl } from '../lib/session';
+import { gameThumbnail, generatedThumbnail } from '../lib/thumbnail';
 import { formatNaira, formatNumber, timeAgo } from '../lib/format';
 import {
   Badge,
@@ -223,7 +223,15 @@ export default function CreatorPage() {
                           <td className="py-2.5">
                             <Link to={`/game/${game.slug}`} className="flex items-center gap-2 hover:text-accent-300">
                               <span className="h-8 w-12 shrink-0 overflow-hidden rounded bg-ink-800">
-                                {game.thumbnail ? <img src={assetUrl(game.thumbnail)} alt="" className="h-full w-full object-cover" /> : null}
+                                <img
+                                  src={gameThumbnail(game.thumbnail, game.title)}
+                                  alt=""
+                                  onError={(event) => {
+                                    const fallback = generatedThumbnail(game.title);
+                                    if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
+                                  }}
+                                  className="h-full w-full object-cover"
+                                />
                               </span>
                               <span className="truncate font-medium">{game.title}</span>
                             </Link>

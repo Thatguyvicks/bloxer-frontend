@@ -7,6 +7,7 @@ import { User } from '../models/User.js';
 import { getSettings, Notification } from '../models/Social.js';
 import { GameSession } from '../models/Server.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
+import { fallbackThumbnail } from '../utils/thumbnail.js';
 import { discoverGames, getGameDetail, getPopularGames, getRecommendedGames, getTrendingGames, serializeGameCard } from '../services/game.service.js';
 import { createNotification } from '../services/notifications.service.js';
 import { audit } from '../utils/audit.js';
@@ -74,15 +75,6 @@ export const getGame = asyncHandler(async (req, res) => {
   res.json({ ...detail, scene: normalizeKenneyScene(detail.scene), servers });
 });
 
-const thumbnailSvg = (title: string) => {
-  const colors = ['#7c5cff', '#22d3ee', '#f472b6', '#f59e0b', '#34d399'];
-  const color = colors[title.length % colors.length];
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#12121c"/><stop offset="1" stop-color="${color}" stop-opacity="0.65"/></linearGradient></defs><rect width="640" height="360" fill="url(#g)"/><circle cx="520" cy="80" r="140" fill="${color}" opacity="0.25"/><text x="32" y="310" fill="white" font-family="sans-serif" font-size="34" font-weight="700">${title
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .slice(0, 30)}</text></svg>`;
-  return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
-};
 
 export const createGame = asyncHandler(async (req, res) => {
   const user = req.user!;
@@ -114,7 +106,7 @@ export const createGame = asyncHandler(async (req, res) => {
     description: description ?? project?.description ?? '',
     creatorId: user._id,
     creatorUsername: user.username,
-    thumbnail: project?.thumbnail ?? thumbnailSvg(gameTitle),
+    thumbnail: project?.thumbnail ?? fallbackThumbnail(gameTitle, category ?? settings.category),
     category: category ?? settings.category,
     status: 'draft',
     visibility: settings.visibility,

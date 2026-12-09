@@ -1,0 +1,58 @@
+/**
+ * Deterministic SVG thumbnails for games that were published without an image.
+ * Data URIs keep the API self-contained (no storage/CDN dependency) and render
+ * identically on web and inside the Capacitor WebView.
+ */
+const PALETTES = [
+  ['#1b1440', '#7c5cff', '#22d3ee'],
+  ['#07202e', '#0891b2', '#34d399'],
+  ['#2a1024', '#db2777', '#f59e0b'],
+  ['#241305', '#ea580c', '#facc15'],
+  ['#0b2418', '#059669', '#a3e635'],
+  ['#131a3a', '#4f46e5', '#f472b6'],
+  ['#1d102b', '#9333ea', '#38bdf8'],
+  ['#2b0f14', '#e11d48', '#fb923c'],
+];
+
+function hash(value: string) {
+  let result = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    result = (result * 31 + value.charCodeAt(index)) >>> 0;
+  }
+  return result;
+}
+
+function escapeXml(value: string) {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export function fallbackThumbnail(title: string, category = 'Game'): string {
+  const seed = hash(`${title}:${category}`);
+  const [dark, mid, light] = PALETTES[seed % PALETTES.length]!;
+  const safeTitle = escapeXml(title.slice(0, 34));
+  const safeCategory = escapeXml(category.slice(0, 22).toUpperCase());
+  const tilt = (seed % 20) - 10;
+  const shapes = Array.from({ length: 5 }, (_, index) => {
+    const size = 60 + ((seed >> (index * 3)) % 150);
+    const x = 70 + ((seed >> (index * 4)) % 500);
+    const y = 40 + ((seed >> (index * 2)) % 260);
+    const opacity = 0.06 + (index % 3) * 0.04;
+    return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${Math.round(size * 0.18)}" fill="#fff" opacity="${opacity.toFixed(2)}" transform="rotate(${tilt + index * 7} ${x + size / 2} ${y + size / 2})"/>`;
+  }).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${dark}"/><stop offset="1" stop-color="${mid}"/></linearGradient>
+<radialGradient id="glow" cx="0.8" cy="0.15" r="0.9"><stop stop-color="${light}" stop-opacity="0.55"/><stop offset="1" stop-color="${light}" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="640" height="360" fill="url(#bg)"/>
+<rect width="640" height="360" fill="url(#glow)"/>
+${shapes}
+<circle cx="544" cy="74" r="44" fill="${light}" opacity="0.32"/>
+<circle cx="544" cy="74" r="66" fill="none" stroke="${light}" stroke-opacity="0.22" stroke-width="3"/>
+<rect x="32" y="236" width="${Math.min(300, 22 + safeCategory.length * 13)}" height="30" rx="15" fill="#fff" opacity="0.14"/>
+<text x="48" y="257" fill="#fff" fill-opacity="0.85" font-family="sans-serif" font-size="15" font-weight="700" letter-spacing="1.5">${safeCategory}</text>
+<text x="32" y="312" fill="#fff" font-family="sans-serif" font-size="34" font-weight="800">${safeTitle}</text>
+<g transform="translate(584 312)"><circle r="22" fill="#fff" opacity="0.9"/><path d="M-5 -9 L10 0 L-5 9 Z" fill="${dark}"/></g>
+</svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+}

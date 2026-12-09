@@ -5,6 +5,7 @@ import { User } from '../models/User.js';
 import { escapeRegex, parsePagination } from '../utils/ids.js';
 import { ApiError } from '../utils/http.js';
 import { cacheGet, cacheSet } from '../config/redis.js';
+import { fallbackThumbnail } from '../utils/thumbnail.js';
 import type { GameCardDTO, Paginated } from '@bloxer/shared';
 
 type LeanGame = IGame & { _id: Types.ObjectId };
@@ -21,7 +22,7 @@ export function serializeGameCard(game: LeanGame, viewerId?: string): GameCardDT
     slug: game.slug,
     title: game.title,
     description: game.description,
-    thumbnail: game.thumbnail,
+    thumbnail: game.thumbnail || fallbackThumbnail(game.title, game.category),
     category: game.category,
     creator: {
       id: String(creator?._id ?? game.creatorId),

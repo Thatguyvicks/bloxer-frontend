@@ -7,7 +7,7 @@ import { fetchGames, fetchHome, fetchRecentlyPlayed } from '../lib/endpoints';
 import type { HomeFeed } from '../lib/types';
 import { formatNumber } from '../lib/format';
 import { useAuthStore } from '../store/auth';
-import { assetUrl } from '../lib/session';
+import { gameThumbnail, generatedThumbnail } from '../lib/thumbnail';
 import { GameCard, GameRow } from '../components/GameCard';
 import { Badge, Button, Card, EmptyState, GameCardSkeleton, SectionHeading } from '../components/ui';
 
@@ -37,7 +37,7 @@ export default function HomePage() {
   }, []);
 
   const hero = feed?.featured?.[0] ?? feed?.popular?.[0] ?? null;
-  const heroImage = assetUrl(hero?.thumbnail);
+  const heroImage = hero ? gameThumbnail(hero.thumbnail, hero.title, hero.category) : '';
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
@@ -229,7 +229,16 @@ function TrendingRow({ game, rank }: { game: GameCardDTO; rank: number }) {
     >
       <span className="w-6 shrink-0 text-center text-lg font-black text-white/20">{rank}</span>
       <div className="relative h-14 w-20 shrink-0 overflow-hidden rounded-md bg-ink-800">
-        {game.thumbnail ? <img src={assetUrl(game.thumbnail)} alt="" className="h-full w-full object-cover" loading="lazy" /> : null}
+        <img
+          src={gameThumbnail(game.thumbnail, game.title, game.category)}
+          alt=""
+          onError={(event) => {
+            const fallback = generatedThumbnail(game.title, game.category);
+            if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
+          }}
+          className="h-full w-full object-cover"
+          loading="lazy"
+        />
       </div>
       <div className="min-w-0">
         <div className="truncate text-sm font-semibold">{game.title}</div>

@@ -32,6 +32,7 @@ import {
 import { useAuthStore } from '../store/auth';
 import { toast } from '../store/ui';
 import { assetUrl, copyText } from '../lib/session';
+import { gameThumbnail, generatedThumbnail } from '../lib/thumbnail';
 import { formatDate, formatNumber, timeAgo } from '../lib/format';
 import {
   Avatar,
@@ -103,7 +104,7 @@ export default function GameDetailPage() {
   }
 
   const isOwner = user?.id === game.creator.id;
-  const thumbnail = assetUrl(game.thumbnail);
+  const thumbnail = gameThumbnail(game.thumbnail, game.title, game.category);
 
   const toggleLike = async () => {
     if (!user) return;
@@ -219,7 +220,15 @@ export default function GameDetailPage() {
       <div className="relative">
         <div className="relative h-56 overflow-hidden sm:h-80 lg:h-[360px]">
           {thumbnail ? (
-            <img src={thumbnail} alt={game.title} className="h-full w-full object-cover" />
+            <img
+              src={thumbnail}
+              alt={game.title}
+              onError={(event) => {
+                const fallback = generatedThumbnail(game.title, game.category);
+                if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
+              }}
+              className="h-full w-full object-cover"
+            />
           ) : (
             <div className="h-full w-full bg-gradient-to-br from-accent-800 to-ink-900" />
           )}

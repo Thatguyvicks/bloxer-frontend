@@ -8,6 +8,7 @@ const config: CapacitorConfig = {
   appId: 'com.bloxer.app',
   appName: 'Bloxer',
   webDir: 'dist',
+  backgroundColor: '#06070b',
   android: {
     allowMixedContent: false,
     captureInput: true,
@@ -32,7 +33,7 @@ const config: CapacitorConfig = {
     },
     StatusBar: {
       style: 'Dark',
-      backgroundColor: '#0b0b13',
+      backgroundColor: '#06070b',
       overlaysWebView: false,
     },
     Keyboard: {

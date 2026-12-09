@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -8,13 +8,13 @@ import { KENNEY_ASSETS, SOCKET_EVENTS, resolveKenneyAsset } from '@bloxer/shared
 import { usePlayerInput } from './input';
 import { WorldAtmosphere } from './Atmosphere';
 import { KenneyModel } from '../assets/KenneyModel';
-import { getControlSettings } from '../store/controls';
+import { getControlSettings, useControlStore } from '../store/controls';
 import { GENRES, isCheckpoint, isCollectible, isEnemyObject, isFinish, isInteractable, objectPosition3D, objectRotation3D, objectVisibleAt } from './gameplay';
 import { playerState } from './playerState';
 import { useGameRuntime } from './runtime';
 import { playSfx } from './audio';
 
-function ObjectView({ object }: { object: SceneObject }) {
+function ObjectView({ object, fitHeight }: { object: SceneObject; fitHeight?: number }) {
   const asset = resolveKenneyAsset(object);
   if (object.kind === 'light') {
     return (
@@ -24,7 +24,7 @@ function ObjectView({ object }: { object: SceneObject }) {
       </group>
     );
   }
-  return <KenneyModel assetId={asset.id} />;
+  return <KenneyModel assetId={asset.id} fitHeight={fitHeight} />;
 }
 
 export function GameWorld({
@@ -66,15 +66,17 @@ export function GameWorld({
       <WorldAtmosphere world={scene.world} quality={quality} />
       {visibleObjects.map((object) => {
         if (!object.visible) return null;
+        const asset = resolveKenneyAsset(object);
+        const character = asset.type === 'character';
         return (
           <group
             key={object.id}
             ref={(node) => { if (node) objectRefs.current.set(object.id, node); else objectRefs.current.delete(object.id); }}
             position={[object.position.x, object.position.y, object.position.z]}
             rotation={[object.rotation.x, object.rotation.y, object.rotation.z]}
-            scale={[object.scale.x, object.scale.y, object.scale.z]}
+            scale={character ? [1, 1, 1] : [object.scale.x, object.scale.y, object.scale.z]}
           >
-            <Suspense fallback={null}><ObjectView object={object} /></Suspense>
+            <Suspense fallback={null}><ObjectView object={object} fitHeight={character ? 1.7 : undefined} /></Suspense>
             {(isFinish(object) || (isCheckpoint(object) && object.tag === 'finish')) && (
               <mesh position={[0, 0.25, 0]} rotation={[-Math.PI / 2, 0, 0]}>
                 <torusGeometry args={[1.6, 0.09, 8, 36]} />
@@ -122,8 +124,16 @@ export function RemotePlayers({ players, selfId }: { players: PlayerNetState[]; 
       {players
         .filter((player) => player.userId !== selfId)
         .map((player) => (
-          <group key={player.id} position={[player.position.x, player.position.y, player.position.z]} rotation={[0, player.rotationY, 0]}>
-            {playerModels.length > 0 ? <Suspense fallback={null}><KenneyModel assetId={playerModels[[...player.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % playerModels.length]!.id} /></Suspense> : <>
+          <group key={player.id} position={[player.position.x, player.position.y, player.position.z]} rotation={[0, player.rotationY + Math.PI, 0]}>
+            {playerModels.length > 0 ? (
+              <Suspense fallback={null}>
+                <KenneyModel
+                  assetId={playerModels[[...player.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % playerModels.length]!.id}
+                  animation={player.animation}
+                  fitHeight={1.75}
+                />
+              </Suspense>
+            ) : <>
               <mesh position={[0, 0.8, 0]} castShadow>
                 <boxGeometry args={[0.75, 1.1, 0.45]} />
                 <meshStandardMaterial color="#7c5cff" roughness={0.6} />
@@ -141,6 +151,20 @@ export function RemotePlayers({ players, selfId }: { players: PlayerNetState[]; 
   );
 }
 
+/** Local third-person avatar driven by the mutable player state (no per-frame React renders). */
+function CharacterAvatar({ assetId }: { assetId: string }) {
+  const [clip, setClip] = useState<'idle' | 'walk' | 'run' | 'jump' | 'crouch'>('idle');
+  const current = useRef<'idle' | 'walk' | 'run' | 'jump' | 'crouch'>('idle');
+  useFrame(() => {
+    const next = playerState.crouching ? 'crouch' : playerState.animation;
+    if (next !== current.current) {
+      current.current = next;
+      setClip(next);
+    }
+  });
+  return <KenneyModel assetId={assetId} animation={clip} fitHeight={1.75} />;
+}
+
 interface ControllerProps {
   scene: SceneData;
   socket: Socket | null;
@@ -153,9 +177,16 @@ interface ControllerProps {
 
 const PLAYER_RADIUS = 0.4;
 
-export function PlayerController({ scene, socket, collected, onCollect, onInteract, onFinish }: ControllerProps) {
+export function PlayerController({ scene, socket, selfId, collected, onCollect, onInteract, onFinish }: ControllerProps) {
   const { camera, gl } = useThree();
   const genre = useGameRuntime((state) => state.genre);
+  const preferredCharacter = useControlStore((state) => state.characterId);
+  const characterId = useMemo(() => {
+    const models = KENNEY_ASSETS.filter((asset) => asset.type === 'character');
+    if (preferredCharacter && models.some((model) => model.id === preferredCharacter)) return preferredCharacter;
+    const seed = [...(selfId || 'bloxer')].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    return models[seed % Math.max(1, models.length)]?.id ?? 'kenney:kenney-mini-characters:character-male-a';
+  }, [preferredCharacter, selfId]);
   const isRacing = genre === 'racing';
   const keys = useRef<Record<string, boolean>>({});
   const avatar = useRef<THREE.Group>(null);
@@ -349,7 +380,7 @@ export function PlayerController({ scene, socket, collected, onCollect, onIntera
 
     const look = input.consumeLook();
     if (look.x || look.y) {
-      const factor = 0.0042 * settings.sensitivity;
+      const factor = 0.0052 * settings.sensitivity;
       targetYaw.current -= look.x * factor;
       targetPitch.current = THREE.MathUtils.clamp(
         targetPitch.current - look.y * factor * (settings.invertY ? -1 : 1),
@@ -646,11 +677,13 @@ export function PlayerController({ scene, socket, collected, onCollect, onIntera
       const showAvatar = !firstPerson && !isRacing;
       avatar.current.visible = showAvatar;
       avatar.current.position.set(position.current.x, position.current.y, position.current.z);
-      avatar.current.rotation.set(0, yaw.current, 0);
+      // Character meshes face +Z; the controller's forward is -Z at yaw 0.
+      avatar.current.rotation.set(0, yaw.current + Math.PI, 0);
     }
 
     const moving = Math.hypot(velocity.current.x, velocity.current.z) > 0.6;
     animation.current = !grounded.current && !isRacing ? 'jump' : moving ? (sprinting ? 'run' : 'walk') : 'idle';
+    playerState.animation = animation.current;
     playerState.x = position.current.x;
     playerState.y = position.current.y;
     playerState.z = position.current.z;
@@ -693,22 +726,9 @@ export function PlayerController({ scene, socket, collected, onCollect, onIntera
 
   return (
     <group ref={avatar} visible={false}>
-      <mesh position={[0, 0.9, 0]} castShadow>
-        <boxGeometry args={[0.62, 0.95, 0.38]} />
-        <meshStandardMaterial color="#6366f1" roughness={0.62} />
-      </mesh>
-      <mesh position={[0, 1.58, 0]} castShadow>
-        <sphereGeometry args={[0.28, 14, 10]} />
-        <meshStandardMaterial color="#f2c9a0" roughness={0.72} />
-      </mesh>
-      <mesh position={[-0.17, 0.28, 0]} castShadow>
-        <boxGeometry args={[0.2, 0.52, 0.22]} />
-        <meshStandardMaterial color="#aab4c8" roughness={0.75} />
-      </mesh>
-      <mesh position={[0.17, 0.28, 0]} castShadow>
-        <boxGeometry args={[0.2, 0.52, 0.22]} />
-        <meshStandardMaterial color="#aab4c8" roughness={0.75} />
-      </mesh>
+      <Suspense fallback={null}>
+        <CharacterAvatar assetId={characterId} />
+      </Suspense>
     </group>
   );
 }

@@ -1051,26 +1051,30 @@ export default function PlayerPage() {
 function LookZone() {
   const pointerId = useRef<number | null>(null);
   const last = useRef({ x: 0, y: 0 });
-  const leftHanded = useControlStore((state) => state.leftHanded);
+
+  const release = () => { pointerId.current = null; };
 
   return (
     <div
-      className={`absolute ${leftHanded ? 'left-0' : 'right-0'} top-16 bottom-28 z-10 w-[55%] touch-none md:hidden`}
+      className="absolute inset-0 z-10 touch-none select-none md:hidden"
       onPointerDown={(event) => {
         if (event.pointerType === 'mouse') return;
+        event.preventDefault();
         pointerId.current = event.pointerId;
         last.current = { x: event.clientX, y: event.clientY };
-        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+        try { (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId); } catch { /* no capture */ }
       }}
       onPointerMove={(event) => {
         if (pointerId.current !== event.pointerId) return;
+        event.preventDefault();
         const dx = event.clientX - last.current.x;
         const dy = event.clientY - last.current.y;
         last.current = { x: event.clientX, y: event.clientY };
-        usePlayerInput.getState().addLook(dx, dy);
+        if (dx || dy) usePlayerInput.getState().addLook(dx, dy);
       }}
-      onPointerUp={() => { pointerId.current = null; }}
-      onPointerCancel={() => { pointerId.current = null; }}
+      onPointerUp={(event) => { if (pointerId.current === event.pointerId) release(); }}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
       aria-hidden
     />
   );
@@ -1234,9 +1238,12 @@ function Joystick({ size, opacity, racing }: { size: number; opacity: number; ra
       dx = (dx / distance) * radius;
       dy = (dy / distance) * radius;
     }
+    const deadzone = 6;
+    const strength = Math.min(1, Math.max(0, (distance - deadzone) / Math.max(1, radius - deadzone)));
+    const magnitude = Math.hypot(dx, dy) || 1;
     setKnob({ x: dx, y: dy });
-    usePlayerInput.getState().setMove(dx / radius, -dy / radius);
-    if (racing) usePlayerInput.getState().setThrottle(-dy / radius);
+    usePlayerInput.getState().setMove((dx / magnitude) * strength, (-dy / magnitude) * strength);
+    if (racing) usePlayerInput.getState().setThrottle((-dy / Math.max(1, radius)) * (strength > 0 ? 1 : 0));
   };
 
   const release = () => {
@@ -1255,16 +1262,17 @@ function Joystick({ size, opacity, racing }: { size: number; opacity: number; ra
       onPointerDown={(event) => {
         event.preventDefault();
         pointerId.current = event.pointerId;
-        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+        try { (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId); } catch { /* no capture */ }
         setActive(true);
         update(event.clientX, event.clientY);
       }}
       onPointerMove={(event) => {
-        if (!active || pointerId.current !== event.pointerId) return;
+        if (pointerId.current !== event.pointerId) return;
         update(event.clientX, event.clientY);
       }}
-      onPointerUp={release}
+      onPointerUp={(event) => { if (pointerId.current === event.pointerId) release(); }}
       onPointerCancel={release}
+      onLostPointerCapture={() => { if (pointerId.current !== null) release(); }}
       style={{ width: dimension, height: dimension, opacity }}
       className="relative flex touch-none select-none items-center justify-center rounded-full border border-white/15 bg-black/35 backdrop-blur"
       aria-label="Movement joystick"

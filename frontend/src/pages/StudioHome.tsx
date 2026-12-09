@@ -15,7 +15,7 @@ import type { ProjectSummary } from '../lib/types';
 import { createProject, deleteProject, fetchMyGames, fetchProjects } from '../lib/endpoints';
 import { useAuthStore } from '../store/auth';
 import { toast } from '../store/ui';
-import { assetUrl } from '../lib/session';
+import { gameThumbnail, generatedThumbnail } from '../lib/thumbnail';
 import { formatNumber, timeAgo } from '../lib/format';
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageLoader, Textarea } from '../components/ui';
 import { makeTemplateScene, STUDIO_TEMPLATES, type StudioTemplate } from '../studio/library';
@@ -190,11 +190,15 @@ export default function StudioHomePage() {
                 <div key={project.id} className="group relative overflow-hidden rounded-lg border border-white/[0.07] bg-ink-850 transition hover:border-white/[0.15]">
                   <Link to={`/studio/${project.id}`} className="block">
                     <div className="relative aspect-video overflow-hidden bg-gradient-to-br from-accent-800/60 via-ink-850 to-ink-900">
-                      {project.thumbnail ? (
-                        <img src={assetUrl(project.thumbnail)} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
-                      ) : (
-                        <div className="flex h-full items-center justify-center"><Box className="h-8 w-8 text-white/15" /></div>
-                      )}
+                      <img
+                        src={gameThumbnail(project.thumbnail, project.title, project.category)}
+                        alt=""
+                        onError={(event) => {
+                          const fallback = generatedThumbnail(project.title, project.category);
+                          if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
+                        }}
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
                       <div className="absolute left-2 top-2 flex gap-1.5">
                         {published ? <Badge tone="success">{published.status}</Badge> : <Badge>Draft</Badge>}
                       </div>
@@ -253,7 +257,15 @@ export default function StudioHomePage() {
             {games.map((game) => (
               <Card key={game.id} className="flex gap-3 p-3">
                 <div className="h-16 w-24 shrink-0 overflow-hidden rounded-lg bg-ink-800">
-                  {game.thumbnail ? <img src={assetUrl(game.thumbnail)} alt="" className="h-full w-full object-cover" /> : null}
+                  <img
+                    src={gameThumbnail(game.thumbnail, game.title)}
+                    alt=""
+                    onError={(event) => {
+                      const fallback = generatedThumbnail(game.title);
+                      if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
+                    }}
+                    className="h-full w-full object-cover"
+                  />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">

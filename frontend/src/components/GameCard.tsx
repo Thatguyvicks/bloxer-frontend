@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Play, Star, Users } from 'lucide-react';
 import type { GameCardDTO } from '@bloxer/shared';
 import { formatNumber } from '../lib/format';
-import { assetUrl } from '../lib/session';
+import { gameThumbnail, generatedThumbnail } from '../lib/thumbnail';
 import { Badge } from './ui';
 
 const fallbackGradient = [
@@ -17,7 +17,7 @@ const fallbackGradient = [
 export function GameCard({ game, index = 0, compact = false }: { game: GameCardDTO; index?: number; compact?: boolean }) {
   const title = game?.title || 'Untitled game';
   const creator = game?.creator;
-  const thumbnail = assetUrl(game?.thumbnail);
+  const thumbnail = gameThumbnail(game?.thumbnail, title, game?.category);
   const gradient = fallbackGradient[(title.length + index) % fallbackGradient.length];
   return (
     <motion.div
@@ -35,6 +35,10 @@ export function GameCard({ game, index = 0, compact = false }: { game: GameCardD
               src={thumbnail}
               alt={title}
               loading="lazy"
+              onError={(event) => {
+                const fallback = generatedThumbnail(title, game?.category);
+                if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
+              }}
               className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
             />
           ) : (

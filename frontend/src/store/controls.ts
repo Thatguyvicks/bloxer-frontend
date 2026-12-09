@@ -11,6 +11,7 @@ export interface ControlSettings {
   leftHanded: boolean;
   showControlHints: boolean;
   sfxEnabled: boolean;
+  characterId: string;
 }
 
 const STORAGE_KEY = 'bloxer-control-settings-v1';
@@ -24,6 +25,7 @@ export const DEFAULT_CONTROLS: ControlSettings = {
   leftHanded: false,
   showControlHints: true,
   sfxEnabled: true,
+  characterId: '',
 };
 
 function load(): ControlSettings {
@@ -39,6 +41,7 @@ function load(): ControlSettings {
       leftHanded: Boolean(raw.leftHanded),
       showControlHints: raw.showControlHints !== false,
       sfxEnabled: raw.sfxEnabled !== false,
+      characterId: typeof raw.characterId === 'string' ? raw.characterId : '',
     };
   } catch {
     return { ...DEFAULT_CONTROLS };
@@ -63,6 +66,7 @@ export const useControlStore = create<ControlStore>((set) => ({
       leftHanded: next.leftHanded,
       showControlHints: next.showControlHints,
       sfxEnabled: next.sfxEnabled,
+      characterId: next.characterId,
     };
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch { /* ignore */ }
     return patch;
@@ -85,5 +89,6 @@ export function getControlSettings(): ControlSettings {
     leftHanded: state.leftHanded,
     showControlHints: state.showControlHints,
     sfxEnabled: state.sfxEnabled,
+    characterId: state.characterId,
   };
 }

@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useRef } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Socket } from 'socket.io-client';
@@ -23,6 +23,7 @@ interface EnemyRuntime {
   respawnAt: number;
   lastAttack: number;
   wanderAngle: number;
+  chasing: boolean;
 }
 
 interface VehicleRuntime {
@@ -57,6 +58,7 @@ export function GameplayLayer({ scene, socket }: { scene: SceneData; socket?: So
       respawnAt: 0,
       lastAttack: 0,
       wanderAngle: index * 1.7,
+      chasing: false,
     };
   }), [enemyObjects, genre]);
 
@@ -109,7 +111,8 @@ export function GameplayLayer({ scene, socket }: { scene: SceneData; socket?: So
         const config = enemy.object.enemy ?? {};
         const aggro = config.aggro ?? 22;
         const speed = config.speed ?? (settingsGenre === 'fps' ? 3.2 : 2.2);
-        if (distance < aggro && distance > 0.1) {
+        enemy.chasing = distance < aggro && distance > 0.1;
+        if (enemy.chasing) {
           const move = Math.min(speed * dt, Math.max(0, distance - 1.15));
           enemy.position.x += (dx / distance) * move;
           enemy.position.z += (dz / distance) * move;
@@ -216,7 +219,7 @@ export function GameplayLayer({ scene, socket }: { scene: SceneData; socket?: So
           ref={(node) => { if (node) enemyRefs.current.set(enemy.id, node); else enemyRefs.current.delete(enemy.id); }}
           position={[enemy.object.position.x, enemy.object.position.y, enemy.object.position.z]}
         >
-          <Suspense fallback={null}><KenneyModel assetId={enemy.object.assetId ?? ''} /></Suspense>
+          <Suspense fallback={null}><EnemyAvatar enemy={enemy} /></Suspense>
           <mesh ref={(node) => { if (node) barRefs.current.set(enemy.id, node); else barRefs.current.delete(enemy.id); }} position={[0, 2.15, 0]}>
             <planeGeometry args={[0.9, 0.09]} />
             <meshBasicMaterial color="#22c55e" depthTest={false} transparent opacity={0.9} />
@@ -306,3 +309,16 @@ function meleeSweep(enemies: EnemyRuntime[], runtime: ReturnType<typeof useGameR
 }
 
 export { enemyHealthBar };
+
+function EnemyAvatar({ enemy }: { enemy: EnemyRuntime }) {
+  const [clip, setClip] = useState<'idle' | 'walk'>('idle');
+  const current = useRef<'idle' | 'walk'>('idle');
+  useFrame(() => {
+    const next = enemy.chasing ? 'walk' : 'idle';
+    if (next !== current.current) {
+      current.current = next;
+      setClip(next);
+    }
+  });
+  return <KenneyModel assetId={enemy.object.assetId ?? ''} animation={clip} fitHeight={1.75} />;
+}
