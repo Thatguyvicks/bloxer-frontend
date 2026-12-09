@@ -93,7 +93,7 @@ function baseObject(partial: Partial<SceneObject> & { kind: SceneObject['kind'] 
 }
 
 export const useEditorStore = create<EditorState>((set, get) => ({
-  scene: clone(INITIAL_SCENE),
+  scene: normalizeKenneyScene(clone(INITIAL_SCENE)),
   settings: { ...DEFAULT_GAME_SETTINGS },
   title: 'Untitled world',
   description: '',
@@ -297,7 +297,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   reset: () =>
     set({
-      scene: clone(INITIAL_SCENE),
+      scene: normalizeKenneyScene(clone(INITIAL_SCENE)),
       settings: { ...DEFAULT_GAME_SETTINGS },
       title: 'Untitled world',
       description: '',

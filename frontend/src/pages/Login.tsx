@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Browser } from '@capacitor/browser';
 import { ArrowRight, Gamepad2, Sparkles, Users, Wand2 } from 'lucide-react';
 import { useAuthStore } from '../store/auth';
-import { API_URL, GOOGLE_CLIENT_ID, isNative } from '../lib/session';
-import { fetchAuthConfig } from '../lib/endpoints';
+import { GOOGLE_CLIENT_ID, isNative } from '../lib/session';
+import { createNativeHandoff, fetchAuthConfig } from '../lib/endpoints';
 import { Brand } from '../components/layout/AppLayout';
 import { Button, Card, Spinner } from '../components/ui';
 
@@ -25,20 +25,51 @@ declare global {
 
 const GOOGLE_SCRIPT = 'https://accounts.google.com/gsi/client';
 
+const NATIVE_DEEP_LINK = 'bloxer://auth';
+
 export default function LoginPage() {
   const user = useAuthStore((state) => state.user);
   const loginWithGoogle = useAuthStore((state) => state.loginWithGoogle);
   const error = useAuthStore((state) => state.error);
   const navigate = useNavigate();
-  const [config, setConfig] = useState<{ googleEnabled: boolean; maintenanceMode?: boolean; maintenanceMessage?: string } | null>(null);
+  const [searchParams] = useSearchParams();
+  const nativeHandoff = searchParams.get('native') === '1';
+  const [config, setConfig] = useState<{ googleEnabled: boolean; maintenanceMode?: boolean; maintenanceMessage?: string; webUrl?: string } | null>(null);
   const [scriptReady, setScriptReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [handoffCode, setHandoffCode] = useState<string | null>(null);
+  const [nativeError, setNativeError] = useState<string | null>(null);
   const buttonRef = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
+  const handoffStarted = useRef(false);
+
+  /**
+   * The native app opens this page in the system browser so it can use the same
+   * Google Identity Services flow as the website (no OAuth redirect URI needed).
+   * After sign-in we mint a one-time code and deep-link back into the app.
+   */
+  const completeNativeHandoff = useCallback(async () => {
+    if (handoffStarted.current) return;
+    handoffStarted.current = true;
+    setNativeError(null);
+    try {
+      const { code } = await createNativeHandoff();
+      setHandoffCode(code);
+      window.location.href = `${NATIVE_DEEP_LINK}?code=${encodeURIComponent(code)}`;
+    } catch (err) {
+      handoffStarted.current = false;
+      setNativeError(err instanceof Error ? err.message : 'Could not hand the session back to the Bloxer app.');
+    }
+  }, []);
 
   useEffect(() => {
-    if (user) navigate(user.onboarded ? '/' : '/onboarding', { replace: true });
-  }, [user, navigate]);
+    if (!user) return;
+    if (nativeHandoff) {
+      void completeNativeHandoff();
+      return;
+    }
+    navigate(user.onboarded ? '/' : '/onboarding', { replace: true });
+  }, [user, navigate, nativeHandoff, completeNativeHandoff]);
 
   useEffect(() => {
     fetchAuthConfig()
@@ -75,6 +106,10 @@ export default function LoginPage() {
         setBusy(true);
         void loginWithGoogle(response.credential)
           .then(() => {
+            if (nativeHandoff) {
+              void completeNativeHandoff();
+              return;
+            }
             const current = useAuthStore.getState().user;
             navigate(current?.onboarded ? '/' : '/onboarding', { replace: true });
           })
@@ -91,12 +126,16 @@ export default function LoginPage() {
         width: 320,
       });
     }
-  }, [scriptReady, loginWithGoogle, navigate]);
+  }, [scriptReady, loginWithGoogle, navigate, nativeHandoff, completeNativeHandoff]);
 
   const nativeLogin = async () => {
     setBusy(true);
+    setNativeError(null);
+    const webUrl = (config?.webUrl || 'https://bloxergame.netlify.app').replace(/\/$/, '');
     try {
-      await Browser.open({ url: `${API_URL}/api/auth/oauth/start?redirect=bloxer://auth` });
+      await Browser.open({ url: `${webUrl}/login?native=1` });
+    } catch (err) {
+      setNativeError(err instanceof Error ? err.message : 'Could not open the sign-in browser.');
     } finally {
       setBusy(false);
     }
@@ -156,6 +195,25 @@ export default function LoginPage() {
 
             {error && (
               <div className="mt-5 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-red-200">{error}</div>
+            )}
+
+            {nativeError && (
+              <div className="mt-5 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-red-200">{nativeError}</div>
+            )}
+
+            {nativeHandoff && handoffCode && (
+              <div className="mt-5 rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-emerald-200">
+                <p className="font-semibold">You are signed in.</p>
+                <p className="mt-1 text-emerald-200/80">Return to the Bloxer app to finish signing in.</p>
+                <Button
+                  className="mt-3 w-full"
+                  onClick={() => {
+                    window.location.href = `${NATIVE_DEEP_LINK}?code=${encodeURIComponent(handoffCode)}`;
+                  }}
+                >
+                  Open Bloxer
+                </Button>
+              </div>
             )}
 
             <div className="mt-7">

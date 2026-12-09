@@ -1,14 +1,17 @@
-import { KENNEY_ASSETS } from './kenneyAssets.js';
+import { KENNEY_ASSETS, type KenneyAsset } from './kenneyAssets.js';
 import type { SceneData, SceneObject } from './types.js';
 
 const byId = new Map(KENNEY_ASSETS.map((asset) => [asset.id, asset]));
 
-function chooseAsset(object: SceneObject) {
+type AssetSubject = Pick<SceneObject, 'assetId' | 'kind' | 'name' | 'tag'>;
+
+function chooseAsset(object: AssetSubject): KenneyAsset {
   const text = `${object.name} ${object.tag ?? ''}`.toLowerCase();
   if (object.assetId && byId.has(object.assetId)) return byId.get(object.assetId)!;
   let category = 'Props';
   if (object.kind === 'npc' || /character|player|enemy|zombie|npc/.test(text)) category = 'Characters';
-  else if (/tree|forest|bush|plant|grass|rock|flower|nature/.test(text)) category = 'Nature';
+  else if (/tree|forest|bush|plant|grass|rock|flower|nature|water|river|lake|ocean/.test(text)) category = 'Nature';
+  else if (/lamp|lantern|light|candle|torch/.test(text)) category = 'Furniture';
   else if (/car|vehicle|race|truck|kart/.test(text)) category = 'Vehicles';
   else if (/chair|table|bed|furniture/.test(text)) category = 'Furniture';
   else if (/floor|ground|baseplate|platform|wall|house|building|door|checkpoint|spawn|bridge/.test(text)) category = 'Architecture';
@@ -18,11 +21,23 @@ function chooseAsset(object: SceneObject) {
     let score = 0;
     for (const word of text.split(/[^a-z0-9]+/).filter((part) => part.length > 2)) if (label.includes(word)) score += 3;
     if (/floor|ground|baseplate|platform/.test(text) && /floor|bridge|platform/.test(label)) score += 10;
+    if (/water|river|lake|ocean/.test(text) && /water|river/.test(label)) score += 12;
+    if (/light|lamp|lantern|torch/.test(text) && /lamp|lantern|torch/.test(label)) score += 12;
     if (object.kind === 'collectible' && /crystal|rock/i.test(label)) score += 10;
     if ((object.kind === 'spawn' || object.kind === 'checkpoint') && /sign|banner|flag/i.test(label)) score += 10;
     return { asset, score };
   }).sort((a, b) => b.score - a.score || a.asset.id.localeCompare(b.asset.id));
   return ranked[0]?.asset ?? KENNEY_ASSETS[0]!;
+}
+
+/**
+ * Resolves the real Kenney model for an object, even when a saved scene still
+ * contains primitives or an asset id from an older catalog. Both the Studio
+ * viewport and the published game use this so every object renders as a real
+ * Kenney asset instead of a procedural placeholder.
+ */
+export function resolveKenneyAsset(object: AssetSubject): KenneyAsset {
+  return chooseAsset(object);
 }
 
 /** Converts legacy 2D/primitive scenes into editable 3D scenes backed by real Kenney models. */
@@ -31,7 +46,7 @@ export function normalizeKenneyScene(input: SceneData): SceneData {
   const objects = input.objects.map((object) => {
     const asset = chooseAsset(object);
     const { sprite: _sprite, body2d: _body2d, animation2d: _animation2d, spriteSheet2d: _spriteSheet2d, motion2d: _motion2d, ...clean } = object;
-    const isSpecial = ['spawn', 'collectible', 'checkpoint', 'npc', 'light', 'water', 'terrain'].includes(object.kind);
+    const isSpecial = ['spawn', 'collectible', 'checkpoint', 'npc', 'light', 'water', 'terrain', 'door'].includes(object.kind);
     const position = legacy2d
       ? { x: object.position.x, y: 0, z: object.position.y }
       : object.position;

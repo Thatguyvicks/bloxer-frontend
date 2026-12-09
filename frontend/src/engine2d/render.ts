@@ -1,4 +1,4 @@
-import type { SceneData, SceneObject } from '@bloxer/shared';
+import { KENNEY_ASSETS, resolveKenneyAsset, type SceneData, type SceneObject } from '@bloxer/shared';
 import { assetUrl } from '../lib/session';
 import { objectPosition2D } from './physics';
 
@@ -109,7 +109,10 @@ function drawObject2D(ctx: CanvasRenderingContext2D, object: SceneObject, zoom: 
   ctx.globalAlpha = Math.max(0, 1 - object.transparency);
   const animation = object.animation2d;
   const frameIndex = animation?.frames.length ? animation.loop ? Math.floor(time * animation.fps) % animation.frames.length : Math.min(animation.frames.length - 1, Math.floor(time * animation.fps)) : 0;
-  const image = spriteImage(animation?.frames[frameIndex] ?? object.sprite);
+  // Custom sprite first, then the real Kenney preview for this object's model.
+  // This keeps legacy 2D scenes from falling back to coloured rectangles.
+  const kenneyPreview = resolveKenneyAsset(object).thumbnail ?? KENNEY_ASSETS.find((asset) => asset.thumbnail)?.thumbnail;
+  const image = spriteImage(animation?.frames[frameIndex] ?? object.sprite ?? kenneyPreview);
   if (image) { ctx.save(); ctx.scale(1,-1); if(object.spriteSheet2d){const sheet=object.spriteSheet2d;const count=Math.min(sheet.frameCount,sheet.columns*sheet.rows);const frame=sheet.loop?Math.floor(time*sheet.fps)%count:Math.min(count-1,Math.floor(time*sheet.fps));const sx=(frame%sheet.columns)*sheet.frameWidth,sy=Math.floor(frame/sheet.columns)*sheet.frameHeight;ctx.drawImage(image,sx,sy,sheet.frameWidth,sheet.frameHeight,-w/2,-h/2,w,h);}else ctx.drawImage(image, -w / 2, -h / 2, w, h); if(object.color&&object.color!=='#ffffff'){ctx.globalCompositeOperation='source-atop';ctx.globalAlpha=.28;ctx.fillStyle=object.color;ctx.fillRect(-w/2,-h/2,w,h);} ctx.restore(); }
   else {
     ctx.fillStyle = object.color || '#7c5cff';
@@ -133,11 +136,27 @@ function drawObject2D(ctx: CanvasRenderingContext2D, object: SceneObject, zoom: 
   }
 }
 
+const ACTOR_MODELS = KENNEY_ASSETS.filter((asset) => asset.type === 'character' && asset.thumbnail);
+
 function drawActor(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, name: string, time: number) {
-  const stride=Math.sin(time*12)*.15;
-  ctx.save();ctx.strokeStyle=color;ctx.lineWidth=.22;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-.16,y+.3);ctx.lineTo(x-.18+stride,y+.02);ctx.moveTo(x+.16,y+.3);ctx.lineTo(x+.18-stride,y+.02);ctx.stroke();
-  ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(x - 0.38, y+.25, 0.76, 1.1, 0.16); ctx.fill();
-  ctx.fillStyle = '#f3c9a4'; ctx.beginPath(); ctx.arc(x, y + 1.56, 0.3, 0, Math.PI * 2); ctx.fill();
-  if (name) { ctx.scale(1,-1); ctx.fillStyle='#fff'; ctx.font='0.34px system-ui'; ctx.textAlign='center'; ctx.fillText(name,x,-y-2.05); }
+  ctx.save();
+  const actor = ACTOR_MODELS[0];
+  const image = spriteImage(actor?.thumbnail);
+  if (image) {
+    const height = 1.9;
+    const width = height * (image.naturalWidth / Math.max(1, image.naturalHeight));
+    ctx.save();
+    ctx.translate(x, y + height / 2);
+    ctx.scale(1, -1);
+    ctx.drawImage(image, -width / 2, -height / 2, width, height);
+    ctx.restore();
+  } else {
+    const stride = Math.sin(time * 12) * .15;
+    ctx.strokeStyle = color; ctx.lineWidth = .22; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - .16, y + .3); ctx.lineTo(x - .18 + stride, y + .02); ctx.moveTo(x + .16, y + .3); ctx.lineTo(x + .18 - stride, y + .02); ctx.stroke();
+    ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(x - 0.38, y + .25, 0.76, 1.1, 0.16); ctx.fill();
+    ctx.fillStyle = '#f3c9a4'; ctx.beginPath(); ctx.arc(x, y + 1.56, 0.3, 0, Math.PI * 2); ctx.fill();
+  }
+  if (name) { ctx.scale(1, -1); ctx.fillStyle = '#fff'; ctx.font = '0.34px system-ui'; ctx.textAlign = 'center'; ctx.fillText(name, x, -y - 2.05); }
   ctx.restore();
 }

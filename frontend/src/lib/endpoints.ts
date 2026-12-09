@@ -431,6 +431,10 @@ export function fetchAuthConfig(): Promise<AuthConfig> {
   return api('/auth/config');
 }
 
+export function createNativeHandoff(): Promise<{ code: string; expiresIn: number }> {
+  return api('/auth/native-handoff', { method: 'POST' });
+}
+
 /* ----------------------------- admin ----------------------------- */
 
 export function fetchAdminOverview(): Promise<AdminOverview> {

@@ -4,134 +4,22 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Socket } from 'socket.io-client';
 import type { PlayerNetState, SceneData, SceneObject } from '@bloxer/shared';
-import { KENNEY_ASSETS, SOCKET_EVENTS } from '@bloxer/shared';
+import { KENNEY_ASSETS, SOCKET_EVENTS, resolveKenneyAsset } from '@bloxer/shared';
 import { usePlayerInput } from './input';
 import { WorldAtmosphere } from './Atmosphere';
 import { KenneyModel } from '../assets/KenneyModel';
 
-const MATERIAL_PROPS: Record<string, { metalness: number; roughness: number }> = {
-  plastic: { metalness: 0.05, roughness: 0.55 },
-  wood: { metalness: 0, roughness: 0.85 },
-  metal: { metalness: 0.75, roughness: 0.35 },
-  glass: { metalness: 0.1, roughness: 0.05 },
-  stone: { metalness: 0.05, roughness: 0.95 },
-  concrete: { metalness: 0.02, roughness: 0.9 },
-  grass: { metalness: 0, roughness: 1 },
-  fabric: { metalness: 0, roughness: 0.85 },
-  neon: { metalness: 0.1, roughness: 0.2 },
-};
-
-function materialFor(object: { material: string; color: string; transparency: number; metalness?: number; roughness?: number }) {
-  const preset = MATERIAL_PROPS[object.material] ?? MATERIAL_PROPS.plastic;
-  return {
-    color: object.color,
-    metalness: object.metalness ?? preset.metalness,
-    roughness: object.roughness ?? preset.roughness,
-    transparent: object.transparency > 0 || object.material === 'glass',
-    opacity: object.material === 'glass' ? Math.max(0.28, 1 - object.transparency) : 1 - object.transparency,
-    emissive: object.material === 'neon' ? object.color : '#000000',
-    emissiveIntensity: object.material === 'neon' ? 0.55 : 0,
-  };
-}
-
-function Geometry({ kind }: { kind: string }) {
-  switch (kind) {
-    case 'sphere':
-      return <sphereGeometry args={[0.5, 18, 12]} />;
-    case 'cylinder':
-      return <cylinderGeometry args={[0.5, 0.5, 1, 18]} />;
-    case 'cone':
-      return <coneGeometry args={[0.5, 1, 18]} />;
-    case 'torus':
-      return <torusGeometry args={[0.35, 0.15, 10, 20]} />;
-    case 'plane':
-      return <planeGeometry args={[1, 1]} />;
-    default:
-      return <boxGeometry args={[1, 1, 1]} />;
-  }
-}
-
 function ObjectView({ object }: { object: SceneObject }) {
-  const material = materialFor(object);
-  if (object.assetId && KENNEY_ASSETS.some((item) => item.id === object.assetId)) return <KenneyModel assetId={object.assetId} />;
-
-  switch (object.kind) {
-    case 'spawn':
-      return (
-        <mesh receiveShadow>
-          <cylinderGeometry args={[1.5, 1.5, 0.16, 32]} />
-          <meshStandardMaterial color="#22d3ee" emissive="#22d3ee" emissiveIntensity={0.5} transparent opacity={0.45} />
-        </mesh>
-      );
-    case 'collectible':
-      return (
-        <mesh castShadow rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.55, 0.55, 0.12, 24]} />
-          <meshStandardMaterial color="#ffd166" metalness={0.8} roughness={0.25} emissive="#ffb703" emissiveIntensity={0.3} />
-        </mesh>
-      );
-    case 'checkpoint':
-      return (
-        <group>
-          <mesh receiveShadow>
-            <cylinderGeometry args={[1.2, 1.2, 0.15, 28]} />
-            <meshStandardMaterial color={object.color} emissive={object.color} emissiveIntensity={0.5} transparent opacity={0.6} />
-          </mesh>
-          <mesh position={[0, 1.4, 0]}>
-            <boxGeometry args={[0.1, 2.8, 0.1]} />
-            <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.4} />
-          </mesh>
-        </group>
-      );
-    case 'light':
-      return (
-        <group>
-          <mesh>
-            <sphereGeometry args={[0.25, 12, 8]} />
-            <meshStandardMaterial color={object.color} emissive={object.color} emissiveIntensity={1.5} />
-          </mesh>
-          <pointLight color={object.color} intensity={object.intensity ?? 12} distance={20} />
-        </group>
-      );
-    case 'water':
-      return (
-        <mesh rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[1, 1]} />
-          <meshStandardMaterial color={object.color} transparent opacity={0.6} metalness={0.4} roughness={0.1} />
-        </mesh>
-      );
-    case 'door':
-      return (
-        <mesh castShadow>
-          <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial {...material} />
-        </mesh>
-      );
-    case 'npc':
-      return (
-        <group>
-          <mesh position={[0, 0.5, 0]} castShadow>
-            <boxGeometry args={[0.7, 1, 0.5]} />
-            <meshStandardMaterial {...material} />
-          </mesh>
-          <mesh position={[0, 1.25, 0]}>
-            <sphereGeometry args={[0.33, 12, 8]} />
-            <meshStandardMaterial color="#f2c9a0" />
-          </mesh>
-        </group>
-      );
-    case 'model':
-      // Unknown model IDs are ignored; published scenes are normalized to the
-      // bundled Kenney library before they reach the player.
-      return null;
-    default:
-      return (
-        <mesh castShadow receiveShadow>
-          <Geometry kind={object.kind} />
-          <meshStandardMaterial {...material} />
-        </mesh>
-      );
+  const asset = resolveKenneyAsset(object);
+  if (object.kind === 'light') {
+    return (
+      <group>
+        <KenneyModel assetId={asset.id} />
+        <pointLight color={object.color} intensity={object.intensity ?? 12} distance={20} />
+      </group>
+    );
   }
+  return <KenneyModel assetId={asset.id} />;
 }
 
 export function GameWorld({

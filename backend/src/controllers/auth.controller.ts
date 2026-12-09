@@ -87,6 +87,18 @@ export const exchangeLogin = asyncHandler(async (req, res) => {
   sendAuth(req, res, session);
 });
 
+/**
+ * Issues a short-lived one-time code so a user who signed in inside the web
+ * app can hand the session back to the native (Android/iOS) app through the
+ * bloxer://auth deep link. This avoids the server-side OAuth redirect URI,
+ * which must exactly match an authorized URL in Google Cloud Console.
+ */
+export const nativeHandoff = asyncHandler(async (req, res) => {
+  const user = req.user!;
+  const code = await createExchangeCode(String(user._id));
+  res.json({ code, expiresIn: 90 });
+});
+
 export const refresh = asyncHandler(async (req, res) => {
   const token = req.cookies?.[REFRESH_COOKIE] ?? (req.body?.refreshToken as string | undefined);
   if (!token) throw ApiError.unauthorized('No refresh token supplied');

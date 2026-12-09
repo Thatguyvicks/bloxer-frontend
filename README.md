@@ -232,7 +232,11 @@ Serve `frontend/dist` from a static host or reverse proxy. Requirements:
 4. Put the client id/secret in `backend/.env`; put the client id in `frontend/.env` as `VITE_GOOGLE_CLIENT_ID`.
 5. Restart the API. `GET /api/auth/config` reports whether Google is enabled.
 
-Web sign-in uses Google Identity Services. The Android app uses the system browser flow: `GET /api/auth/oauth/start?redirect=bloxer://auth`, then a one-time exchange code is handed back and exchanged at `POST /api/auth/exchange` for an access token and native refresh token.
+Web sign-in uses Google Identity Services.
+
+The Android/iOS app opens the deployed web app at `/login?native=1` in the system browser, signs in with the same Google Identity Services flow, then calls `POST /api/auth/native-handoff` to mint a one-time exchange code and returns through the `bloxer://auth` deep link. The app exchanges that code at `POST /api/auth/exchange` for an access token and native refresh token. This avoids relying on a server-side OAuth redirect URI, which must match an authorized URL in Google Cloud Console exactly.
+
+If you prefer the server-side flow (`GET /api/auth/oauth/start?redirect=bloxer://auth`), the production URL used for `GOOGLE_CALLBACK_URL` must be registered as an authorized redirect URI in Google Cloud Console; otherwise Google returns `redirect_uri_mismatch`.
 
 ## Paystack setup
 

@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Grid, OrbitControls, TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { SceneData, SceneObject } from '@bloxer/shared';
-import { KENNEY_ASSETS } from '@bloxer/shared';
+import { resolveKenneyAsset } from '@bloxer/shared';
 import { useEditorStore, type EditorTool } from './store';
 import { setCanvasCapture, setDropProjector } from './capture';
 import { Canvas2DViewport } from './Canvas2DViewport';
@@ -11,185 +11,22 @@ import { WorldAtmosphere } from '../player/Atmosphere';
 import { getGraphicsProfile } from '../lib/graphics';
 import { KenneyModel } from '../assets/KenneyModel';
 
-const MATERIAL_PROPS: Record<string, { metalness: number; roughness: number }> = {
-  plastic: { metalness: 0.05, roughness: 0.55 },
-  wood: { metalness: 0, roughness: 0.85 },
-  metal: { metalness: 0.75, roughness: 0.35 },
-  glass: { metalness: 0.1, roughness: 0.05 },
-  stone: { metalness: 0.05, roughness: 0.95 },
-  concrete: { metalness: 0.02, roughness: 0.9 },
-  grass: { metalness: 0, roughness: 1 },
-  fabric: { metalness: 0, roughness: 0.85 },
-  neon: { metalness: 0.1, roughness: 0.2 },
-};
-
-function materialFor(object: { material: string; color: string; transparency: number; metalness?: number; roughness?: number }) {
-  const preset = MATERIAL_PROPS[object.material] ?? MATERIAL_PROPS.plastic;
-  return {
-    color: object.color,
-    metalness: object.metalness ?? preset.metalness,
-    roughness: object.roughness ?? preset.roughness,
-    transparent: object.transparency > 0 || object.material === 'glass',
-    opacity: object.material === 'glass' ? Math.max(0.28, 1 - object.transparency) : 1 - object.transparency,
-    emissive: object.material === 'neon' ? object.color : '#000000',
-    emissiveIntensity: object.material === 'neon' ? 0.6 : 0,
-  };
-}
-
-function PrimitiveMesh({ kind, args, material }: { kind: string; args?: number[]; material: ReturnType<typeof materialFor> }) {
-  switch (kind) {
-    case 'sphere':
-      return (
-        <mesh castShadow receiveShadow>
-          <sphereGeometry args={[(args?.[0] ?? 1) / 2, 24, 16]} />
-          <meshStandardMaterial {...material} />
-        </mesh>
-      );
-    case 'cylinder':
-      return (
-        <mesh castShadow receiveShadow>
-          <cylinderGeometry args={[(args?.[0] ?? 1) / 2, (args?.[0] ?? 1) / 2, args?.[1] ?? 1, 24]} />
-          <meshStandardMaterial {...material} />
-        </mesh>
-      );
-    case 'cone':
-      return (
-        <mesh castShadow receiveShadow>
-          <coneGeometry args={[(args?.[0] ?? 1) / 2, args?.[1] ?? 1, 24]} />
-          <meshStandardMaterial {...material} />
-        </mesh>
-      );
-    case 'torus':
-      return (
-        <mesh castShadow receiveShadow>
-          <torusGeometry args={[(args?.[0] ?? 1) / 2, (args?.[1] ?? 0.2) / 2, 16, 32]} />
-          <meshStandardMaterial {...material} />
-        </mesh>
-      );
-    case 'plane':
-      return (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[args?.[0] ?? 1, args?.[1] ?? 1]} />
-          <meshStandardMaterial {...material} side={THREE.DoubleSide} />
-        </mesh>
-      );
-    default:
-      return (
-        <mesh castShadow receiveShadow>
-          <boxGeometry args={[args?.[0] ?? 1, args?.[1] ?? 1, args?.[2] ?? 1]} />
-          <meshStandardMaterial {...material} />
-        </mesh>
-      );
-  }
-}
-
+/**
+ * Every scene object is backed by a bundled Kenney model. Legacy scenes may
+ * still contain primitive kinds or stale stock asset ids, so resolve a real
+ * asset here instead of drawing a box/sphere placeholder.
+ */
 function SpecialObject({ object }: { object: SceneObject }) {
-  const material = materialFor(object);
-  if (object.assetId && KENNEY_ASSETS.some((asset) => asset.id === object.assetId)) return <KenneyModel assetId={object.assetId} />;
-  switch (object.kind) {
-    case 'spawn':
-      return (
-        <group>
-          <mesh receiveShadow position={[0, 0, 0]}>
-            <cylinderGeometry args={[1.5, 1.5, 0.16, 40]} />
-            <meshStandardMaterial {...material} emissive="#22d3ee" emissiveIntensity={0.6} transparent opacity={0.55} />
-          </mesh>
-          <mesh position={[0, 0.12, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[1.1, 1.35, 40]} />
-            <meshBasicMaterial color="#22d3ee" transparent opacity={0.8} side={THREE.DoubleSide} />
-          </mesh>
-        </group>
-      );
-    case 'collectible':
-      return (
-        <group>
-          <mesh castShadow rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.55, 0.55, 0.12, 28]} />
-            <meshStandardMaterial color="#ffd166" metalness={0.8} roughness={0.25} emissive="#ffb703" emissiveIntensity={0.25} />
-          </mesh>
-        </group>
-      );
-    case 'checkpoint':
-      return (
-        <group>
-          <mesh receiveShadow>
-            <cylinderGeometry args={[1.2, 1.2, 0.15, 32]} />
-            <meshStandardMaterial color={object.color} emissive={object.color} emissiveIntensity={0.4} transparent opacity={0.7} />
-          </mesh>
-          <mesh position={[0, 1.4, 0]} castShadow>
-            <boxGeometry args={[0.12, 2.8, 0.12]} />
-            <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.3} />
-          </mesh>
-          <mesh position={[0.45, 2.2, 0]}>
-            <boxGeometry args={[0.9, 0.55, 0.04]} />
-            <meshStandardMaterial color={object.color} emissive={object.color} emissiveIntensity={0.5} />
-          </mesh>
-        </group>
-      );
-    case 'light':
-      return (
-        <group>
-          <mesh>
-            <sphereGeometry args={[0.25, 16, 12]} />
-            <meshStandardMaterial color={object.color} emissive={object.color} emissiveIntensity={1.4} />
-          </mesh>
-          <pointLight color={object.color} intensity={object.intensity ?? 12} distance={20} />
-        </group>
-      );
-    case 'water':
-      return (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[1, 1]} />
-          <meshStandardMaterial color={object.color} transparent opacity={0.65} metalness={0.4} roughness={0.1} />
-        </mesh>
-      );
-    case 'door':
-      return (
-        <group>
-          <mesh castShadow receiveShadow position={[0, 0.5, 0]}>
-            <boxGeometry args={[1, 1, 1]} />
-            <meshStandardMaterial {...material} />
-          </mesh>
-          <mesh position={[0.3, 0, 0]}>
-            <sphereGeometry args={[0.075, 12, 8]} />
-            <meshStandardMaterial color="#f2d06b" metalness={0.6} roughness={0.3} />
-          </mesh>
-        </group>
-      );
-    case 'npc':
-      return (
-        <group>
-          <mesh position={[0, 0.5, 0]} castShadow>
-            <boxGeometry args={[0.7, 1, 0.5]} />
-            <meshStandardMaterial {...material} />
-          </mesh>
-          <mesh position={[0, 1.25, 0]} castShadow>
-            <sphereGeometry args={[0.35, 16, 12]} />
-            <meshStandardMaterial color="#f2c9a0" />
-          </mesh>
-        </group>
-      );
-    case 'terrain':
-      return (
-        <mesh receiveShadow>
-          <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial {...material} />
-        </mesh>
-      );
-    case 'model':
-      // Scenes are normalized to Kenney model IDs on load. If an unknown ID is
-      // encountered, leave it empty rather than drawing a procedural placeholder.
-      return null;
-    case 'box':
-    case 'sphere':
-    case 'cylinder':
-    case 'cone':
-    case 'plane':
-    case 'torus':
-      return <PrimitiveMesh kind={object.kind} material={material} />;
-    default:
-      return <PrimitiveMesh kind="box" material={material} />;
+  const asset = resolveKenneyAsset(object);
+  if (object.kind === 'light') {
+    return (
+      <group>
+        <KenneyModel assetId={asset.id} />
+        <pointLight color={object.color} intensity={object.intensity ?? 12} distance={20} />
+      </group>
+    );
   }
+  return <KenneyModel assetId={asset.id} />;
 }
 
 function SceneObjectNode({

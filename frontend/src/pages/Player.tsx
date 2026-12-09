@@ -328,6 +328,9 @@ export default function PlayerPage() {
 
   const self = useMemo(() => players.find((player) => player.userId === selfId), [players, selfId]);
   const sortedPlayers = useMemo(() => [...players].sort((a, b) => b.score - a.score), [players]);
+  // Must run unconditionally: this component returns early below, and calling a
+  // hook after those returns changes the hook order between renders.
+  const scene = useMemo(() => (game?.scene ? normalizeKenneyScene(game.scene) : undefined), [game?.scene]);
 
   if (status === 'loading') {
     return (
@@ -366,7 +369,6 @@ export default function PlayerPage() {
     );
   }
 
-  const scene = useMemo(() => game?.scene ? normalizeKenneyScene(game.scene) : undefined, [game?.scene]);
   const graphics = getGraphicsProfile(graphicsPreference);
   const is2DGame = scene?.world.gameMode === '2d';
 

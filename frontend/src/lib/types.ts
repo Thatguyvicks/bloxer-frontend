@@ -371,4 +371,5 @@ export interface AuthConfig {
   googleEnabled: boolean;
   clientId?: string;
   nativeRedirect?: string;
+  webUrl?: string;
 }

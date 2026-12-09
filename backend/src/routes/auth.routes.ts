@@ -5,13 +5,14 @@ import { validate } from '../middleware/validate.js';
 import { exchangeSchema, googleAuthSchema, googleCodeSchema } from '../validators/schemas.js';
 import { authLimiter } from '../middleware/rateLimit.js';
 import { getSettings } from '../models/Social.js';
-import { googleConfigured, paystackConfigured } from '../config/env.js';
+import { getEnv, googleConfigured, paystackConfigured } from '../config/env.js';
 
 const router = Router();
 
 router.post('/google', authLimiter, validate(googleAuthSchema), auth.googleLogin);
 router.post('/google/code', authLimiter, validate(googleCodeSchema), auth.googleCodeLogin);
 router.post('/exchange', authLimiter, validate(exchangeSchema), auth.exchangeLogin);
+router.post('/native-handoff', requireAuth, authLimiter, auth.nativeHandoff);
 router.post('/refresh', authLimiter, auth.refresh);
 router.post('/logout', optionalAuth, auth.logout);
 router.get('/me', requireAuth, auth.me);
@@ -30,6 +31,7 @@ router.get('/config', async (_req, res) => {
     maintenanceMode: settings?.maintenanceMode ?? false,
     maintenanceMessage: settings?.maintenanceMessage ?? '',
     currencyName: settings?.currencyName ?? 'Blox',
+    webUrl: getEnv().CLIENT_URL,
   });
 });
 

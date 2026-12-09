@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { App as CapacitorApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { useAuthStore } from './store/auth';
 import { useResourcesStore } from './store/resources';
@@ -10,6 +11,7 @@ import { isNative } from './lib/session';
 import { AppLayout } from './components/layout/AppLayout';
 import { ResourceGate } from './components/ResourceGate';
 import { ProfileErrorBoundary } from './components/ProfileErrorBoundary';
+import { GameErrorBoundary } from './components/GameErrorBoundary';
 import { PageLoader } from './components/ui';
 
 import LoginPage from './pages/Login';
@@ -139,21 +141,32 @@ function NativeLinkHandler() {
   useEffect(() => {
     if (!isNative()) return;
     const removers: Array<() => void> = [];
-    void CapacitorApp.addListener('appUrlOpen', (event) => {
+    let lastHandled = '';
+    const handleAuthUrl = (raw?: string) => {
+      if (!raw) return;
       try {
-        const url = new URL(event.url);
-        if (url.protocol === 'bloxer:' && url.host === 'auth') {
-          const query = url.searchParams;
-          const params = new URLSearchParams();
-          const code = query.get('code');
-          const error = query.get('error');
-          if (code) params.set('code', code);
-          if (error) params.set('error', error);
-          navigate(`/auth/callback${params.toString() ? `?${params.toString()}` : ''}`, { replace: true });
-        }
+        const url = new URL(raw);
+        if (url.protocol !== 'bloxer:' || url.host !== 'auth') return;
+        if (raw === lastHandled) return;
+        lastHandled = raw;
+        // Close the Custom Tab that hosted the web sign-in before opening the app route.
+        void Browser.close().catch(() => undefined);
+        const query = url.searchParams;
+        const params = new URLSearchParams();
+        const code = query.get('code');
+        const error = query.get('error');
+        if (code) params.set('code', code);
+        if (error) params.set('error', error);
+        navigate(`/auth/callback${params.toString() ? `?${params.toString()}` : ''}`, { replace: true });
       } catch {
         /* ignore malformed deep links */
       }
+    };
+    // A cold start launched by the OAuth return URL may arrive before the
+    // appUrlOpen listener is attached, so read the launch URL as well.
+    void CapacitorApp.getLaunchUrl().then((launch) => handleAuthUrl(launch?.url)).catch(() => undefined);
+    void CapacitorApp.addListener('appUrlOpen', (event) => {
+      handleAuthUrl(event.url);
     }).then((handle) => {
       removers.push(() => void handle.remove());
     });
@@ -202,7 +215,9 @@ export default function App() {
           path="/play/:slug"
           element={
             <RequireAuth>
-              <PlayerPage />
+              <GameErrorBoundary>
+                <PlayerPage />
+              </GameErrorBoundary>
             </RequireAuth>
           }
         />
