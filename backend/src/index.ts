@@ -9,11 +9,13 @@ import { releaseMatureEarnings } from './services/wallet.service.js';
 import { GameSession } from './models/Server.js';
 import { closeRedis } from './config/redis.js';
 import { closeNotificationSocket } from './sockets/notifications.js';
+import { startAIGenerationWorker, stopAIGenerationWorker } from './services/aiGeneration.service.js';
 
 async function main() {
   const env = getEnv();
   await connectDb();
   await ensureDirs();
+  startAIGenerationWorker();
 
   const app = createApp();
   const server = http.createServer(app);
@@ -64,6 +66,7 @@ async function main() {
     clearInterval(reconcileTimer);
     clearInterval(earningsTimer);
     clearInterval(sessionCleanupTimer);
+    stopAIGenerationWorker();
     await closeNotificationSocket().catch(() => undefined);
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await closeRedis().catch(() => undefined);

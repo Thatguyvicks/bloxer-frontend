@@ -1,4 +1,4 @@
-import type { GameCardDTO, SceneData, GameSettingsData, GameItem, ServerStatus } from '@bloxer/shared';
+import type { GameCardDTO, SceneData, GameSettingsData, GameItem, ServerStatus, ProjectAIMemory } from '@bloxer/shared';
 
 export interface HomeFeed {
   featured: GameCardDTO[];
@@ -65,6 +65,10 @@ export interface ProfileGame {
   averageRating: number;
   ratingCount: number;
   maxPlayers: number;
+  favorites?: number;
+  featured?: boolean;
+  creator?: { id?: string; username?: string; displayName?: string; avatar?: string };
+  creatorUsername?: string;
   publishedAt?: string;
   createdAt: string;
 }
@@ -157,6 +161,7 @@ export interface ProjectDetail {
   publishedGameId?: string | null;
   lastSavedAt?: string;
   autosave: boolean;
+  aiMemory?: ProjectAIMemory;
   updatedAt: string;
 }
 
@@ -346,7 +351,8 @@ export interface AssetEntry {
   url?: string;
   thumbnail?: string;
   fileSize?: number;
-  source: 'stock' | 'upload';
+  source: 'stock' | 'upload' | 'kenney';
+  pack?: string;
   essential?: boolean;
   parts?: Array<{
     kind: string;

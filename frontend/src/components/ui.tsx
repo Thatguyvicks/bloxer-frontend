@@ -1,5 +1,7 @@
 import {
   forwardRef,
+  useEffect,
+  useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -221,12 +223,14 @@ export function Badge({
 
 export function Avatar({ src, name, size = 36, className }: { src?: string | null; name?: string; size?: number; className?: string }) {
   const url = assetUrl(src);
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => setImageFailed(false), [url]);
   return (
     <span
       className={classNames('inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent/20 font-semibold text-accent-100 ring-1 ring-white/10', className)}
       style={{ width: size, height: size, fontSize: Math.max(11, size * 0.36) }}
     >
-      {url ? <img src={url} alt={name ?? 'Avatar'} className="h-full w-full object-cover" loading="lazy" /> : initials(name)}
+      {url && !imageFailed ? <img src={url} alt={name ?? 'Avatar'} onError={() => setImageFailed(true)} className="h-full w-full object-cover" loading="lazy" /> : initials(name)}
     </span>
   );
 }
@@ -356,7 +360,7 @@ export function Modal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/80 p-0 sm:items-center sm:p-6"
           onClick={onClose}
         >
           <motion.div

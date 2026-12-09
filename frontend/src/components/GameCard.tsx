@@ -15,8 +15,10 @@ const fallbackGradient = [
 ];
 
 export function GameCard({ game, index = 0, compact = false }: { game: GameCardDTO; index?: number; compact?: boolean }) {
-  const thumbnail = assetUrl(game.thumbnail);
-  const gradient = fallbackGradient[(game.title.length + index) % fallbackGradient.length];
+  const title = game?.title || 'Untitled game';
+  const creator = game?.creator;
+  const thumbnail = assetUrl(game?.thumbnail);
+  const gradient = fallbackGradient[(title.length + index) % fallbackGradient.length];
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -24,20 +26,20 @@ export function GameCard({ game, index = 0, compact = false }: { game: GameCardD
       transition={{ duration: 0.35, delay: Math.min(index * 0.03, 0.3) }}
     >
       <Link
-        to={`/game/${game.slug}`}
+        to={`/game/${game?.slug || ''}`}
         className="group block overflow-hidden rounded-2xl border border-white/[0.06] bg-ink-850 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.14] hover:shadow-card"
       >
         <div className={`relative aspect-video overflow-hidden bg-gradient-to-br ${gradient}`}>
           {thumbnail ? (
             <img
               src={thumbnail}
-              alt={game.title}
+              alt={title}
               loading="lazy"
               className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-4xl font-black tracking-tight text-white/20">
-              {game.title.slice(0, 2).toUpperCase()}
+              {title.slice(0, 2).toUpperCase()}
             </div>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-80" />
@@ -61,9 +63,9 @@ export function GameCard({ game, index = 0, compact = false }: { game: GameCardD
           </div>
         </div>
         <div className={compact ? 'p-3' : 'p-4'}>
-          <h3 className="truncate text-sm font-semibold text-white">{game.title}</h3>
+          <h3 className="truncate text-sm font-semibold text-white">{title}</h3>
           <div className="mt-0.5 flex items-center justify-between gap-2">
-            <p className="truncate text-xs text-white/40">by {game.creator.displayName || game.creator.username}</p>
+            <p className="truncate text-xs text-white/40">by {creator?.displayName || creator?.username || 'Bloxer creator'}</p>
             <span className="shrink-0 text-[11px] text-white/30">{formatNumber(game.totalVisits)} visits</span>
           </div>
         </div>

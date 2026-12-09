@@ -59,6 +59,10 @@ body {
   background: rgba(124, 92, 255, 0.4);
 }
 
+.game-viewport {
+  touch-action: none;
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;

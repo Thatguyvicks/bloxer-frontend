@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Preferences } from '@capacitor/preferences';
 
 const ROOT = 'BloxerResources';
@@ -22,6 +22,19 @@ export async function ensureNativeDir(): Promise<void> {
   } catch {
     /* exists */
   }
+}
+
+export async function readNativeText(path: string): Promise<string | null> {
+  try {
+    const result = await Filesystem.readFile({ path: nativePath(path), directory: Directory.Data, encoding: Encoding.UTF8 });
+    return typeof result.data === 'string' ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeNativeText(path: string, value: string): Promise<void> {
+  await Filesystem.writeFile({ path: nativePath(path), data: value, directory: Directory.Data, encoding: Encoding.UTF8, recursive: true });
 }
 
 export async function nativeProgress(path: string): Promise<number> {
@@ -104,7 +117,12 @@ export async function nativeFileUri(path: string): Promise<string | null> {
 export async function nativeInstalled(path: string, sha256: string): Promise<boolean> {
   const { value } = await Preferences.get({ key: `res.done.${path}` });
   if (value !== sha256) return false;
-  return nativeFileExists(path);
+  const bytes = await readNativeBytes(path);
+  if (!bytes) return false;
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const digest = await crypto.subtle.digest('SHA-256', buffer);
+  const actual = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return actual === sha256;
 }
 
 export async function markNativeInstalled(path: string, sha256: string): Promise<void> {

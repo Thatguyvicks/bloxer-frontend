@@ -1,9 +1,17 @@
 import { create } from 'zustand';
 import type { GameSettingsData, SceneData, SceneObject } from '@bloxer/shared';
-import { INITIAL_SCENE, DEFAULT_GAME_SETTINGS, STOCK_ASSETS } from '@bloxer/shared';
+import { INITIAL_SCENE, DEFAULT_GAME_SETTINGS, KENNEY_ASSETS, normalizeKenneyScene } from '@bloxer/shared';
 
 export type EditorTool = 'select' | 'translate' | 'rotate' | 'scale';
-export type EditorTab = 'hierarchy' | 'assets' | 'logic' | 'scripts';
+export type EditorTab = 'hierarchy' | 'assets' | 'characters' | 'tilemaps' | 'animations' | 'logic' | 'scripts';
+
+interface EditorSnapshot {
+  scene: SceneData;
+  settings: GameSettingsData;
+  title: string;
+  description: string;
+  thumbnail?: string;
+}
 
 interface EditorState {
   scene: SceneData;
@@ -19,9 +27,10 @@ interface EditorState {
   dirty: boolean;
   saving: boolean;
   lastSavedAt: string | null;
-  history: SceneData[];
-  future: SceneData[];
+  history: EditorSnapshot[];
+  future: EditorSnapshot[];
   load: (input: { scene: SceneData; settings: GameSettingsData; title: string; description: string; thumbnail?: string }) => void;
+  recoverDraft: (input: EditorSnapshot) => void;
   setTool: (tool: EditorTool) => void;
   setTab: (tab: EditorTab) => void;
   setSnap: (snap: boolean) => void;
@@ -46,6 +55,14 @@ interface EditorState {
 }
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+const snapshot = (state: EditorSnapshot): EditorSnapshot => clone({
+  scene: state.scene,
+  settings: state.settings,
+  title: state.title,
+  description: state.description,
+  thumbnail: state.thumbnail,
+});
+const recordHistory = (history: EditorSnapshot[], current: EditorSnapshot) => [...history.slice(-39), snapshot(current)];
 
 const uniqueId = (prefix = 'obj') =>
   `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -93,17 +110,33 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   future: [],
 
   load: ({ scene, settings, title, description, thumbnail }) => {
+    const normalizedScene = normalizeKenneyScene(scene);
     set({
-      scene: clone(scene),
+      scene: clone(normalizedScene),
       settings: { ...DEFAULT_GAME_SETTINGS, ...settings },
       title,
       description,
       thumbnail,
       selectedId: null,
-      dirty: false,
+      dirty: JSON.stringify(normalizedScene) !== JSON.stringify(scene),
       history: [],
       future: [],
       lastSavedAt: null,
+    });
+  },
+
+  recoverDraft: ({ scene, settings, title, description, thumbnail }) => {
+    const normalizedScene = normalizeKenneyScene(scene);
+    set({
+      scene: clone(normalizedScene),
+      settings: { ...DEFAULT_GAME_SETTINGS, ...settings },
+      title,
+      description,
+      thumbnail,
+      selectedId: null,
+      dirty: true,
+      history: [],
+      future: [],
     });
   },
 
@@ -114,57 +147,34 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   select: (selectedId) => set({ selectedId }),
 
   addObject: (partial) => {
-    const object = baseObject(partial);
+    const candidate = baseObject(partial);
+    const object = normalizeKenneyScene({ ...get().scene, objects: [candidate] }).objects[0]!;
     set((state) => ({
       scene: { ...state.scene, objects: [...state.scene.objects, object] },
       selectedId: object.id,
       dirty: true,
-      history: [...state.history.slice(-40), clone(state.scene)],
+      history: recordHistory(state.history, state),
       future: [],
     }));
     return object.id;
   },
 
   addStockAsset: (assetId, position) => {
-    const asset = STOCK_ASSETS.find((item) => item.id === assetId);
-    if (!asset) return null;
-    if (asset.type === 'material') {
-      const selectedId = get().selectedId;
-      if (selectedId) {
-        get().updateObject(selectedId, { color: asset.color ?? '#7c5cff', material: asset.material ?? 'plastic' });
-        return selectedId;
-      }
-      return null;
+    const kenney = KENNEY_ASSETS.find((item) => item.id === assetId);
+    if (kenney) {
+      const maxDimension = kenney.dimensions ? Math.max(kenney.dimensions.x, kenney.dimensions.y, kenney.dimensions.z) : 0;
+      const fit = maxDimension > 0 ? (kenney.type === 'character' ? 1.7 : 2.5) / maxDimension : 1;
+      const scale = { x: fit, y: fit, z: fit };
+      const collectible = /coin|gem|crystal|heart|star|key|chest/i.test(`${kenney.name} ${kenney.tags.join(' ')}`);
+      const kind: SceneObject['kind'] = kenney.type === 'character' ? 'npc' : collectible ? 'collectible' : 'model';
+      return get().addObject({
+        name: kenney.name, kind, assetId: kenney.id, position: position ?? { x: 0, y: kind === 'model' ? 0 : 0.8, z: 0 },
+        rotation: kenney.defaultRotation, scale, color: '#ffffff', material: 'plastic',
+        collidable: kind === 'model', physics: kind === 'model' ? 'static' : 'none',
+        tag: kenney.type === 'character' ? 'npc' : collectible ? 'coin' : undefined, points: collectible ? 10 : undefined,
+      });
     }
-    const kind: SceneObject['kind'] =
-      asset.kind === 'collectible'
-        ? 'collectible'
-        : asset.kind === 'spawn'
-          ? 'spawn'
-          : asset.kind === 'checkpoint'
-            ? 'checkpoint'
-            : asset.type === 'audio'
-              ? 'box'
-              : asset.type === 'environment'
-                ? asset.kind === 'water'
-                  ? 'water'
-                  : asset.kind === 'terrain'
-                    ? 'terrain'
-                    : 'box'
-                : 'model';
-    return get().addObject({
-      name: asset.name,
-      kind,
-      assetId: asset.id,
-      position: position ?? { x: 0, y: asset.kind === 'spawn' ? 0.2 : 2, z: 0 },
-      scale: asset.scale ?? { x: 1, y: 1, z: 1 },
-      color: asset.color ?? asset.parts?.[0]?.color ?? '#7c5cff',
-      material: asset.material ?? 'plastic',
-      collidable: !['collectible', 'spawn', 'checkpoint', 'water', 'light'].includes(kind),
-      physics: ['collectible', 'spawn', 'checkpoint', 'water', 'light'].includes(kind) ? 'none' : 'static',
-      tag: kind === 'collectible' ? 'coin' : kind === 'spawn' ? 'spawn' : kind === 'checkpoint' ? 'checkpoint' : undefined,
-      points: kind === 'collectible' ? 10 : undefined,
-    });
+    return null;
   },
 
   updateObject: (id, patch, record = true) => {
@@ -174,7 +184,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         objects: state.scene.objects.map((object) => (object.id === id ? { ...object, ...patch } : object)),
       },
       dirty: true,
-      history: record ? [...state.history.slice(-40), clone(state.scene)] : state.history,
+      history: record ? recordHistory(state.history, state) : state.history,
       future: record ? [] : state.future,
     }));
   },
@@ -190,7 +200,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       scene: { ...state.scene, objects: state.scene.objects.filter((object) => object.id !== id) },
       selectedId: state.selectedId === id ? null : state.selectedId,
       dirty: true,
-      history: [...state.history.slice(-40), clone(state.scene)],
+      history: recordHistory(state.history, state),
       future: [],
     }));
   },
@@ -208,7 +218,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       scene: { ...state.scene, objects: [...state.scene.objects, copy] },
       selectedId: copy.id,
       dirty: true,
-      history: [...state.history.slice(-40), clone(state.scene)],
+      history: recordHistory(state.history, state),
       future: [],
     }));
   },
@@ -217,54 +227,71 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set((state) => ({
       scene: { ...state.scene, world: { ...state.scene.world, ...patch } },
       dirty: true,
+      history: recordHistory(state.history, state),
+      future: [],
     })),
 
   setSpawn: (position, rotationY = get().scene.spawn.rotationY) =>
     set((state) => ({
       scene: { ...state.scene, spawn: { position, rotationY } },
       dirty: true,
+      history: recordHistory(state.history, state),
+      future: [],
     })),
 
-  setScene: (scene, record = true) =>
-    set((state) => ({
+  setScene: (input, record = true) =>
+    {
+    const scene = normalizeKenneyScene(input);
+    return set((state) => ({
       scene: clone(scene),
       selectedId: scene.objects.some((object) => object.id === state.selectedId) ? state.selectedId : null,
       dirty: true,
-      history: record ? [...state.history.slice(-40), clone(state.scene)] : state.history,
+      history: record ? recordHistory(state.history, state) : state.history,
       future: record ? [] : state.future,
-    })),
+    }));
+    },
 
-  setSettings: (patch) => set((state) => ({ settings: { ...state.settings, ...patch }, dirty: true })),
+  setSettings: (patch) => set((state) => ({
+    settings: { ...state.settings, ...patch },
+    dirty: true,
+    history: recordHistory(state.history, state),
+    future: [],
+  })),
 
-  setMeta: (patch) => set({ ...patch, dirty: true }),
+  setMeta: (patch) => set((state) => ({
+    ...patch,
+    dirty: true,
+    history: recordHistory(state.history, state),
+    future: [],
+  })),
 
   setSaving: (saving, savedAt) => set({ saving, ...(savedAt ? { lastSavedAt: savedAt } : {}) }),
 
   markSaved: (savedAt) => set({ dirty: false, saving: false, lastSavedAt: savedAt ?? new Date().toISOString() }),
 
   undo: () => {
-    const { history, scene } = get();
+    const { history } = get();
     const previous = history[history.length - 1];
     if (!previous) return;
     set((state) => ({
-      scene: previous,
+      ...previous,
       history: state.history.slice(0, -1),
-      future: [clone(scene), ...state.future].slice(0, 40),
+      future: [snapshot(state), ...state.future].slice(0, 40),
       dirty: true,
-      selectedId: previous.objects.some((object) => object.id === state.selectedId) ? state.selectedId : null,
+      selectedId: previous.scene.objects.some((object) => object.id === state.selectedId) ? state.selectedId : null,
     }));
   },
 
   redo: () => {
-    const { future, scene } = get();
+    const { future } = get();
     const next = future[0];
     if (!next) return;
     set((state) => ({
-      scene: next,
+      ...next,
       future: state.future.slice(1),
-      history: [...state.history.slice(-40), clone(scene)],
+      history: recordHistory(state.history, state),
       dirty: true,
-      selectedId: next.objects.some((object) => object.id === state.selectedId) ? state.selectedId : null,
+      selectedId: next.scene.objects.some((object) => object.id === state.selectedId) ? state.selectedId : null,
     }));
   },
 

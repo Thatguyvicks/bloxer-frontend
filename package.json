@@ -18,9 +18,12 @@
     "test": "npm run build -w @bloxer/shared && npm run test -w @bloxer/backend",
     "seed": "npm run build -w @bloxer/shared && npm run seed -w @bloxer/backend",
     "assets": "npm run build -w @bloxer/shared && node infrastructure/scripts/generate-assets.mjs",
+    "assets:index:kenney": "node scripts/index-kenney-assets.mjs",
     "icons": "node infrastructure/scripts/generate-icons.mjs",
-    "cap:sync": "npm run build -w @bloxer/frontend && npx cap sync android",
-    "cap:build": "npm run cap:sync && cd android && ./gradlew assembleDebug"
+    "cap:sync": "npm run cap:sync -w @bloxer/frontend",
+    "cap:sync:ios": "npm run cap:sync:ios -w @bloxer/frontend",
+    "cap:add:ios": "cd frontend && npx cap add ios",
+    "cap:build": "npm run cap:sync && cd frontend/android && ./gradlew assembleDebug"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

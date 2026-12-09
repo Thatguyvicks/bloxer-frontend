@@ -30,10 +30,15 @@ export interface DownloadCallbacks {
 
 const CHUNK_PERSIST_BYTES = 768 * 1024;
 
+function resourceUrl(entry: ResourceManifestEntry): string {
+  return new URL(entry.url ?? `/api/assets/file/${entry.path.split('/').map(encodeURIComponent).join('/')}`, API_URL).toString();
+}
+
 export async function isEntryInstalled(entry: ResourceManifestEntry): Promise<boolean> {
   if (isNative()) return nativeInstalled(entry.path, entry.sha256);
   const file = await getResourceFile(entry.path);
-  return Boolean(file && file.sha256 === entry.sha256);
+  if (!file || file.sha256 !== entry.sha256) return false;
+  return (await sha256Hex(await file.blob.arrayBuffer())) === entry.sha256;
 }
 
 export async function installedUrl(path: string): Promise<string | null> {
@@ -43,7 +48,11 @@ export async function installedUrl(path: string): Promise<string | null> {
 
 async function downloadWeb(entry: ResourceManifestEntry, cb: DownloadCallbacks): Promise<'skipped' | 'downloaded'> {
   const existing = await getResourceFile(entry.path);
-  if (existing && existing.sha256 === entry.sha256) return 'skipped';
+  if (existing && existing.sha256 === entry.sha256 && (await sha256Hex(await existing.blob.arrayBuffer())) === entry.sha256) return 'skipped';
+  if (existing) {
+    const { deleteResourceFiles } = await import('./storage');
+    await deleteResourceFiles([entry.path]);
+  }
 
   const progress = await getProgress(entry.path);
   let partial = await getPartial(entry.path);
@@ -56,7 +65,7 @@ async function downloadWeb(entry: ResourceManifestEntry, cb: DownloadCallbacks):
   cb.onFileStart(entry, received);
   const headers: Record<string, string> = {};
   if (received > 0) headers.Range = `bytes=${received}-`;
-  const response = await fetch(`${API_URL}/api/assets/file/${entry.path}`, {
+  const response = await fetch(resourceUrl(entry), {
     headers,
     signal: cb.signal,
   });
@@ -130,7 +139,7 @@ async function downloadNative(entry: ResourceManifestEntry, cb: DownloadCallback
   cb.onFileStart(entry, received);
   const headers: Record<string, string> = {};
   if (received > 0) headers.Range = `bytes=${received}-`;
-  const response = await fetch(`${API_URL}/api/assets/file/${entry.path}`, { headers, signal: cb.signal });
+  const response = await fetch(resourceUrl(entry), { headers, signal: cb.signal });
   if (!response.ok) throw new Error(`Resource download failed (${response.status})`);
   if (received > 0 && response.status === 200) {
     received = 0;

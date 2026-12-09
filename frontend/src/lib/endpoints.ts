@@ -240,7 +240,7 @@ export function fetchProjects(): Promise<{ items: ProjectSummary[] }> {
   return api('/projects');
 }
 
-export function createProject(body: { title: string; description?: string }): Promise<{ id: string; title: string; version: number }> {
+export function createProject(body: { title: string; description?: string; sceneData?: ProjectDetail['sceneData']; settings?: ProjectDetail['settings'] }): Promise<{ id: string; title: string; version: number }> {
   return api('/projects', { method: 'POST', body });
 }
 
@@ -257,6 +257,7 @@ export function saveProject(
     sceneData?: ProjectDetail['sceneData'];
     settings?: ProjectDetail['settings'];
     autosave?: boolean;
+    expectedVersion?: number;
   },
 ): Promise<{ version: number; lastSavedAt: string }> {
   return api(`/projects/${id}`, { method: 'PATCH', body });
@@ -281,20 +282,28 @@ export function restoreVersion(id: string, versionNumber: number): Promise<{ ver
   return api(`/projects/${id}/restore`, { method: 'POST', body: { versionNumber } });
 }
 
-export function runProjectAI(id: string, prompt: string, operation: 'generate' | 'edit'): Promise<{
-  projectId: string;
-  title: string;
-  description: string;
-  sceneData: ProjectDetail['sceneData'];
-  settings: ProjectDetail['settings'];
-  version: number;
-  assistantMessage: string;
-  usage: { promptTokens?: number; outputTokens?: number; totalTokens?: number };
-}> {
-  return api(`/projects/${id}/ai`, { method: 'POST', body: { prompt, operation, confirmed: true } });
+export interface ProjectAIJob {
+  jobId: string;
+  status: 'queued' | 'processing' | 'succeeded' | 'failed';
+  stage: 'queued' | 'preparing' | 'generating' | 'validating' | 'saving' | 'complete' | 'failed';
+  message: string;
+  progress: number;
+  tokenCost: number;
+  tokenBalance?: number;
+  createdAt: string;
+  finishedAt?: string;
+  error?: string;
 }
 
-export function fetchAIHistory(id: string): Promise<{ items: Array<{ id: string; operationType: 'generate' | 'edit'; prompt: string; assistantMessage?: string; status: string; tokenCost: number; createdAt: string }> }> {
+export function runProjectAI(id: string, prompt: string, operation: 'generate' | 'edit', requestId: string): Promise<ProjectAIJob> {
+  return api(`/projects/${id}/ai`, { method: 'POST', body: { prompt, operation, confirmed: true, requestId } });
+}
+
+export function fetchProjectAIJob(id: string, jobId: string): Promise<ProjectAIJob> {
+  return api(`/projects/${id}/ai/jobs/${encodeURIComponent(jobId)}`);
+}
+
+export function fetchAIHistory(id: string): Promise<{ items: Array<{ id: string; operationType: 'generate' | 'edit'; prompt: string; assistantMessage?: string; developmentPlan?: string[]; status: string; tokenCost: number; createdAt: string }> }> {
   return api(`/projects/${id}/ai/history`);
 }
 

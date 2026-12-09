@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "cap:sync": "npm run build && cap sync android",
+    "cap:sync:ios": "npm run build && cap sync ios",
     "cap:open": "cap open android"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "@capacitor/device": "^6.0.2",
     "@capacitor/filesystem": "^6.0.2",
     "@capacitor/haptics": "^6.0.2",
+    "@capacitor/ios": "^6.2.4",
     "@capacitor/keyboard": "^6.0.3",
     "@capacitor/preferences": "^6.0.3",
     "@capacitor/splash-screen": "^6.0.3",

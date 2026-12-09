@@ -29,10 +29,12 @@ router.post('/:id/ai', requireAuth, aiGenerationLimiter, validate(z.object({
   prompt: z.string().trim().min(8).max(3000),
   operation: z.enum(['generate', 'edit']).default('generate'),
   confirmed: z.literal(true),
+  requestId: z.string().uuid(),
 })), (req, res, next) => {
   req.params.projectId = req.params.id;
-  return ai.generateForProject(req, res, next);
+  return ai.enqueueProjectGeneration(req, res, next);
 });
+router.get('/:id/ai/jobs/:jobId', requireAuth, ai.getProjectAIJob);
 router.get('/:id/ai/history', requireAuth, (req, res, next) => {
   req.params.projectId = req.params.id;
   return ai.listMyGenerations(req, res, next);

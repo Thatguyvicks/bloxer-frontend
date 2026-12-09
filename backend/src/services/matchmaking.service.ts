@@ -3,6 +3,7 @@ import { Game } from '../models/Game.js';
 import { GameServer, type GameServerDocument } from '../models/Server.js';
 import { GameSession } from '../models/Server.js';
 import { ApiError } from '../utils/http.js';
+import { normalizeKenneyScene } from '@bloxer/shared';
 import { signInstanceToken } from '../utils/jwt.js';
 import { inviteCode as makeInviteCode } from '../utils/ids.js';
 import { gameServerPool, getEnv } from '../config/env.js';
@@ -16,6 +17,18 @@ interface InternalInstance {
   currentPlayers?: number;
   inviteCode?: string | null;
   startedAt?: string;
+}
+
+function logJoin(stage: string, fields: Record<string, unknown>) {
+  console.info(JSON.stringify({ level: 'info', event: 'game_join', stage, ...fields }));
+}
+
+function logJoinError(stage: string, fields: Record<string, unknown>, error: unknown) {
+  const e = error as Error;
+  console.error(JSON.stringify({
+    level: 'error', event: 'game_join', stage, ...fields,
+    error: { name: e?.name ?? 'Error', message: e?.message ?? String(error), stack: e?.stack },
+  }));
 }
 
 function serverInfo(doc: {
@@ -53,7 +66,14 @@ export async function createGameInstance(input: {
   maxPlayers?: number;
   region?: string;
 }): Promise<ServerInfo> {
-  const game = await Game.findOne({ _id: input.gameId, status: 'published', 'moderation.status': { $ne: 'removed' } });
+  logJoin('instance_lookup_started', { gameId: input.gameId });
+  let game;
+  try {
+    game = await Game.findOne({ _id: input.gameId, status: 'published', 'moderation.status': { $ne: 'removed' } });
+  } catch (error) {
+    logJoinError('instance_lookup_failed', { gameId: input.gameId }, error);
+    throw error;
+  }
   if (!game) throw ApiError.notFound('Published game not found');
   if (input.isPrivate && !game.allowPrivateServers) throw ApiError.forbidden('Private servers are disabled for this game');
 
@@ -64,6 +84,7 @@ export async function createGameInstance(input: {
   const invite = input.isPrivate ? makeInviteCode() : null;
   const pool = gameServerPool();
   const target = pool[Math.floor(Math.random() * pool.length)];
+  logJoin('instance_allocation_started', { gameId: String(game._id), target, poolSize: pool.length, region: input.region || getEnv().GAME_SERVER_REGION });
   let response: Response;
   try {
     response = await fetch(`${target.replace(/\/$/, '')}/internal/instances`, {
@@ -76,21 +97,35 @@ export async function createGameInstance(input: {
         isPrivate: Boolean(input.isPrivate),
         inviteCode: invite,
         region: input.region && input.region !== 'auto' ? input.region : getEnv().GAME_SERVER_REGION,
-        scene: game.scene,
+        scene: normalizeKenneyScene(game.scene),
         createdBy: input.createdBy,
       }),
       signal: AbortSignal.timeout(8000),
     });
-  } catch {
+  } catch (error) {
+    logJoinError('instance_allocation_request_failed', { gameId: String(game._id), target, timeoutMs: 8000 }, error);
     throw ApiError.unavailable(
       'No game server is reachable. Start the game server process (npm run dev:game) or configure GAME_SERVER_POOL.',
     );
   }
   if (!response.ok) {
+    let responseBody = '';
+    try { responseBody = (await response.text()).slice(0, 2000); } catch { /* body unavailable */ }
+    logJoin('instance_allocation_rejected', { gameId: String(game._id), target, status: response.status, statusText: response.statusText, responseBody });
     throw ApiError.unavailable(`Game server refused to create an instance (${response.status})`);
   }
-  const data = (await response.json()) as InternalInstance;
-  const doc = await GameServer.findOneAndUpdate(
+  let data: InternalInstance;
+  try {
+    data = (await response.json()) as InternalInstance;
+    if (!data?.instanceId || !data?.serverUrl) throw new Error('Game server response is missing instanceId or serverUrl');
+  } catch (error) {
+    logJoinError('instance_response_invalid', { gameId: String(game._id), target, status: response.status }, error);
+    throw ApiError.unavailable('Game server returned invalid instance information');
+  }
+  logJoin('instance_started', { gameId: String(game._id), target, instanceId: data.instanceId, serverUrl: data.serverUrl });
+  let doc;
+  try {
+    doc = await GameServer.findOneAndUpdate(
     { instanceId: data.instanceId },
     {
       $set: {
@@ -109,8 +144,13 @@ export async function createGameInstance(input: {
       },
     },
     { upsert: true, new: true, setDefaultsOnInsert: true },
-  );
+    );
+  } catch (error) {
+    logJoinError('instance_registration_failed', { gameId: String(game._id), target, instanceId: data.instanceId }, error);
+    throw error;
+  }
   if (!doc) throw ApiError.unavailable('Game server instance could not be registered');
+  logJoin('instance_registered', { gameId: String(game._id), instanceId: data.instanceId, serverUrl: doc.serverUrl });
   game.trendScore += 1;
   await game.save();
   return serverInfo(doc);
@@ -150,7 +190,14 @@ export async function joinGame(input: {
   instanceId?: string;
   isPrivate?: boolean;
 }): Promise<JoinResult> {
-  const game = await Game.findOne({ _id: input.gameId, status: 'published', 'moderation.status': { $ne: 'removed' } });
+  logJoin('join_started', { gameId: input.gameId, userId: input.userId, requestedInstanceId: input.instanceId, hasInviteCode: Boolean(input.inviteCode) });
+  let game;
+  try {
+    game = await Game.findOne({ _id: input.gameId, status: 'published', 'moderation.status': { $ne: 'removed' } });
+  } catch (error) {
+    logJoinError('join_game_lookup_failed', { gameId: input.gameId, userId: input.userId }, error);
+    throw error;
+  }
   if (!game) throw ApiError.notFound('Game is not published');
   if (game.visibility !== 'public' && game.creatorUsername !== input.username) {
     throw ApiError.forbidden('This game is not publicly playable');
@@ -191,6 +238,7 @@ export async function joinGame(input: {
 
   const serverDoc = await GameServer.findOne({ instanceId: server.instanceId });
   if (!serverDoc) throw ApiError.unavailable('Game server instance disappeared');
+  logJoin('join_server_selected', { gameId: String(game._id), userId: input.userId, instanceId: server.instanceId, serverUrl: serverDoc.serverUrl });
 
   const existing = await GameSession.findOne({
     userId: input.userId,
@@ -198,15 +246,20 @@ export async function joinGame(input: {
     status: 'active',
   });
   if (!existing) {
-    await GameSession.create({
+    try {
+      await GameSession.create({
       gameId: game._id,
       serverId: serverDoc._id,
       instanceId: server.instanceId,
       userId: input.userId,
       username: input.username,
       status: 'active',
-    });
-    await Game.updateOne({ _id: game._id }, { $inc: { totalVisits: 1, trendScore: 0.25 } });
+      });
+      await Game.updateOne({ _id: game._id }, { $inc: { totalVisits: 1, trendScore: 0.25 } });
+    } catch (error) {
+      logJoinError('join_session_registration_failed', { gameId: String(game._id), userId: input.userId, instanceId: server.instanceId }, error);
+      throw error;
+    }
   }
 
   const token = signInstanceToken({
@@ -216,6 +269,7 @@ export async function joinGame(input: {
     username: input.username,
     role: input.role,
   });
+  logJoin('join_succeeded', { gameId: String(game._id), userId: input.userId, instanceId: server.instanceId, socketUrl: serverDoc.serverUrl });
 
   return {
     server,

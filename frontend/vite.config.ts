@@ -12,9 +12,18 @@ export default defineConfig({
       manifest: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
+        // Kenney packs are a downloadable asset library; caching every preview and
+        // source texture during first install would defeat lazy resource delivery.
+        globIgnores: ['**/assets/kenney/**'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
         runtimeCaching: [
+          {
+            // Cache only models actually opened by a player/editor; never precache the full 147 MB library.
+            urlPattern: ({ url }) => url.pathname.startsWith('/assets/kenney/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'bloxer-kenney-models', expiration: { maxEntries: 1200, maxAgeSeconds: 60 * 60 * 24 * 45 } },
+          },
           {
             urlPattern: ({ url }) =>
               url.pathname === '/api/assets/manifest' || url.pathname === '/api/assets/packs',

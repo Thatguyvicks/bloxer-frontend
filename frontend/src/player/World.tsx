@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Socket } from 'socket.io-client';
 import type { PlayerNetState, SceneData, SceneObject } from '@bloxer/shared';
-import { SOCKET_EVENTS, STOCK_ASSETS } from '@bloxer/shared';
+import { KENNEY_ASSETS, SOCKET_EVENTS } from '@bloxer/shared';
 import { usePlayerInput } from './input';
+import { WorldAtmosphere } from './Atmosphere';
+import { KenneyModel } from '../assets/KenneyModel';
 
 const MATERIAL_PROPS: Record<string, { metalness: number; roughness: number }> = {
   plastic: { metalness: 0.05, roughness: 0.55 },
@@ -51,7 +53,7 @@ function Geometry({ kind }: { kind: string }) {
 
 function ObjectView({ object }: { object: SceneObject }) {
   const material = materialFor(object);
-  const asset = object.assetId ? STOCK_ASSETS.find((item) => item.id === object.assetId) : undefined;
+  if (object.assetId && KENNEY_ASSETS.some((item) => item.id === object.assetId)) return <KenneyModel assetId={object.assetId} />;
 
   switch (object.kind) {
     case 'spawn':
@@ -119,31 +121,9 @@ function ObjectView({ object }: { object: SceneObject }) {
         </group>
       );
     case 'model':
-      if (asset?.parts?.length) {
-        return (
-          <>
-            {asset.parts.map((part, index) => (
-              <mesh
-                key={index}
-                position={[part.position.x, part.position.y, part.position.z]}
-                rotation={[part.rotation?.x ?? 0, part.rotation?.y ?? 0, part.rotation?.z ?? 0]}
-                scale={[part.scale.x, part.scale.y, part.scale.z]}
-                castShadow
-                receiveShadow
-              >
-                <Geometry kind={part.kind} />
-                <meshStandardMaterial {...materialFor({ ...part, transparency: 0, metalness: undefined, roughness: undefined })} />
-              </mesh>
-            ))}
-          </>
-        );
-      }
-      return (
-        <mesh castShadow receiveShadow>
-          <boxGeometry args={[1, 1, 1]} />
-          <meshStandardMaterial {...material} />
-        </mesh>
-      );
+      // Unknown model IDs are ignored; published scenes are normalized to the
+      // bundled Kenney library before they reach the player.
+      return null;
     default:
       return (
         <mesh castShadow receiveShadow>
@@ -158,28 +138,18 @@ export function GameWorld({
   scene,
   collected,
   hidden,
+  quality = 'medium',
 }: {
   scene: SceneData;
   collected: Set<string>;
   hidden: Set<string>;
+  quality?: 'low' | 'medium' | 'high' | 'ultra';
 }) {
   return (
     <>
       <color attach="background" args={[scene.world.skyColor]} />
       <fog attach="fog" args={[scene.world.fogColor, scene.world.fogNear, scene.world.fogFar]} />
-      <ambientLight intensity={scene.world.ambientLight} />
-      <directionalLight
-        position={[scene.world.sunPosition.x, scene.world.sunPosition.y, scene.world.sunPosition.z]}
-        intensity={scene.world.sunLight}
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-left={-80}
-        shadow-camera-right={80}
-        shadow-camera-top={80}
-        shadow-camera-bottom={-80}
-      />
-      <hemisphereLight args={[scene.world.skyColor, '#14141f', 0.5]} />
+      <WorldAtmosphere world={scene.world} quality={quality} />
       {scene.objects.map((object) => {
         if (!object.visible || collected.has(object.id) || hidden.has(object.id)) return null;
         return (
@@ -189,7 +159,7 @@ export function GameWorld({
             rotation={[object.rotation.x, object.rotation.y, object.rotation.z]}
             scale={[object.scale.x, object.scale.y, object.scale.z]}
           >
-            <ObjectView object={object} />
+            <Suspense fallback={null}><ObjectView object={object} /></Suspense>
           </group>
         );
       })}
@@ -219,12 +189,14 @@ export function WebGLContextMonitor({ onContextChange }: { onContextChange: (los
 }
 
 export function RemotePlayers({ players, selfId }: { players: PlayerNetState[]; selfId: string }) {
+  const playerModels = KENNEY_ASSETS.filter((asset) => asset.type === 'character');
   return (
     <>
       {players
         .filter((player) => player.userId !== selfId)
         .map((player) => (
           <group key={player.id} position={[player.position.x, player.position.y, player.position.z]} rotation={[0, player.rotationY, 0]}>
+            {playerModels.length > 0 ? <Suspense fallback={null}><KenneyModel assetId={playerModels[[...player.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % playerModels.length]!.id} /></Suspense> : <>
             <mesh position={[0, 0.8, 0]} castShadow>
               <boxGeometry args={[0.75, 1.1, 0.45]} />
               <meshStandardMaterial color="#7c5cff" roughness={0.6} />
@@ -241,6 +213,7 @@ export function RemotePlayers({ players, selfId }: { players: PlayerNetState[]; 
               <boxGeometry args={[0.22, 0.95, 0.28]} />
               <meshStandardMaterial color="#f2c9a0" roughness={0.7} />
             </mesh>
+            </>}
             <Html center position={[0, 2.35, 0]} distanceFactor={16} zIndexRange={[10, 0]}>
               <div className="pointer-events-none whitespace-nowrap rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
                 {player.displayName}
@@ -263,7 +236,9 @@ interface ControllerProps {
 
 export function PlayerController({ scene, socket, collected, onCollect }: ControllerProps) {
   const { camera, gl } = useThree();
+  const is2D = scene.world.gameMode === '2d';
   const keys = useRef<Record<string, boolean>>({});
+  const avatar = useRef<THREE.Group>(null);
   const position = useRef(new THREE.Vector3(scene.spawn.position.x, scene.spawn.position.y + 1, scene.spawn.position.z));
   const velocity = useRef(new THREE.Vector3());
   const yaw = useRef(scene.spawn.rotationY ?? 0);
@@ -277,16 +252,43 @@ export function PlayerController({ scene, socket, collected, onCollect }: Contro
   const lastRotation = useRef(yaw.current);
 
   const collidable = useMemo(() => scene.objects.filter((object) => object.collidable && object.visible && object.kind !== 'water'), [scene.objects]);
+  const collisionGrid = useMemo(() => {
+    const cellSize = 24;
+    const cells = new Map<string, SceneObject[]>();
+    const large: SceneObject[] = [];
+    for (const object of collidable) {
+      const halfX = Math.abs(object.scale.x || 1) / 2;
+      const halfZ = Math.abs(object.scale.z || 1) / 2;
+      const minX = Math.floor((object.position.x - halfX) / cellSize);
+      const maxX = Math.floor((object.position.x + halfX) / cellSize);
+      const minZ = Math.floor((object.position.z - halfZ) / cellSize);
+      const maxZ = Math.floor((object.position.z + halfZ) / cellSize);
+      if ((maxX - minX + 1) * (maxZ - minZ + 1) > 256) {
+        large.push(object);
+        continue;
+      }
+      for (let x = minX; x <= maxX; x += 1) {
+        for (let z = minZ; z <= maxZ; z += 1) {
+          const key = `${x}:${z}`;
+          const bucket = cells.get(key);
+          if (bucket) bucket.push(object);
+          else cells.set(key, [object]);
+        }
+      }
+    }
+    return { cellSize, cells, large };
+  }, [collidable]);
   const collectibles = useMemo(
     () => scene.objects.filter((object) => object.kind === 'collectible' || object.tag === 'coin' || object.kind === 'checkpoint' || object.tag === 'checkpoint'),
     [scene.objects],
   );
 
   useEffect(() => {
-    camera.position.set(position.current.x, position.current.y + 1.6, position.current.z);
+    if (is2D) camera.position.set(position.current.x, scene.spawn.position.y + 4, scene.spawn.position.z + 28);
+    else camera.position.set(position.current.x, position.current.y + 1.6, position.current.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.set(0, yaw.current, 0);
-  }, [camera]);
+  }, [camera, is2D, scene.spawn]);
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
@@ -317,6 +319,7 @@ export function PlayerController({ scene, socket, collected, onCollect }: Contro
   }, []);
 
   useEffect(() => {
+    if (is2D) return;
     const element = gl.domElement;
     let lastX = 0;
     let lastY = 0;
@@ -352,17 +355,18 @@ export function PlayerController({ scene, socket, collected, onCollect }: Contro
       element.removeEventListener('pointermove', pointerMove);
       window.removeEventListener('pointerup', pointerUp);
     };
-  }, [gl]);
+  }, [gl, is2D]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
     const input = usePlayerInput.getState();
     const look = input.consumeLook();
-    if (look.x || look.y) {
+    if (!is2D && (look.x || look.y)) {
       yaw.current -= look.x * 0.004;
       pitch.current = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, pitch.current - look.y * 0.004));
     }
-    camera.rotation.set(pitch.current, yaw.current, 0);
+    if (is2D) camera.rotation.set(0, 0, 0);
+    else camera.rotation.set(pitch.current, yaw.current, 0);
 
     const forwardX = -Math.sin(yaw.current);
     const forwardZ = -Math.cos(yaw.current);
@@ -370,6 +374,7 @@ export function PlayerController({ scene, socket, collected, onCollect }: Contro
     const rightZ = -Math.sin(yaw.current);
     let inputX = input.moveX + (keys.current.KeyD ? 1 : 0) - (keys.current.KeyA ? 1 : 0);
     let inputY = input.moveY + (keys.current.KeyW ? 1 : 0) - (keys.current.KeyS ? 1 : 0);
+    if (is2D) inputY = 0;
     const magnitude = Math.hypot(inputX, inputY);
     if (magnitude > 1) {
       inputX /= magnitude;
@@ -377,21 +382,38 @@ export function PlayerController({ scene, socket, collected, onCollect }: Contro
     }
     const sprinting = input.sprint || keys.current.ShiftLeft;
     const speed = scene.world.walkSpeed * (sprinting ? 1.6 : 1);
-    const wishX = (forwardX * inputY + rightX * inputX) * speed;
-    const wishZ = (forwardZ * inputY + rightZ * inputX) * speed;
+    const wishX = is2D ? inputX * speed : (forwardX * inputY + rightX * inputX) * speed;
+    const wishZ = is2D ? 0 : (forwardZ * inputY + rightZ * inputX) * speed;
 
     velocity.current.x = THREE.MathUtils.damp(velocity.current.x, wishX, grounded.current ? 16 : 5, dt);
     velocity.current.z = THREE.MathUtils.damp(velocity.current.z, wishZ, grounded.current ? 16 : 5, dt);
     velocity.current.y -= scene.world.gravity * dt;
 
     position.current.x += velocity.current.x * dt;
-    position.current.z += velocity.current.z * dt;
+    if (!is2D) position.current.z += velocity.current.z * dt;
+    else position.current.z = scene.spawn.position.z;
     position.current.y += velocity.current.y * dt;
     position.current.x = THREE.MathUtils.clamp(position.current.x, -240, 240);
     position.current.z = THREE.MathUtils.clamp(position.current.z, -240, 240);
 
     let floor = 0;
-    for (const object of collidable) {
+    const cellX = Math.floor(position.current.x / collisionGrid.cellSize);
+    const cellZ = Math.floor(position.current.z / collisionGrid.cellSize);
+    const candidates = collisionGrid.cells.get(`${cellX}:${cellZ}`) ?? [];
+    for (const object of candidates) {
+      const halfX = Math.abs(object.scale.x || 1) / 2;
+      const halfY = Math.abs(object.scale.y || 1) / 2;
+      const halfZ = Math.abs(object.scale.z || 1) / 2;
+      const top = object.position.y + halfY;
+      if (
+        position.current.x > object.position.x - halfX &&
+        position.current.x < object.position.x + halfX &&
+        position.current.z > object.position.z - halfZ &&
+        position.current.z < object.position.z + halfZ &&
+        top <= position.current.y + 0.35
+      ) floor = Math.max(floor, top);
+    }
+    for (const object of collisionGrid.large) {
       const halfX = Math.abs(object.scale.x || 1) / 2;
       const halfY = Math.abs(object.scale.y || 1) / 2;
       const halfZ = Math.abs(object.scale.z || 1) / 2;
@@ -430,7 +452,13 @@ export function PlayerController({ scene, socket, collected, onCollect }: Contro
       velocity.current.set(0, 0, 0);
     }
 
-    camera.position.set(position.current.x, position.current.y + 1.6, position.current.z);
+    if (is2D) {
+      camera.position.set(position.current.x, scene.spawn.position.y + 4, scene.spawn.position.z + 28);
+      avatar.current?.position.set(position.current.x, position.current.y, position.current.z);
+      avatar.current?.rotation.set(0, 0, 0);
+    } else {
+      camera.position.set(position.current.x, position.current.y + 1.6, position.current.z);
+    }
 
     const moving = Math.hypot(velocity.current.x, velocity.current.z) > 0.6;
     animation.current = !grounded.current ? 'jump' : moving ? (sprinting ? 'run' : 'walk') : 'idle';
@@ -466,5 +494,24 @@ export function PlayerController({ scene, socket, collected, onCollect }: Contro
     }
   });
 
-  return null;
+  return (
+    <group ref={avatar} visible={is2D}>
+      <mesh position={[0, 0.9, 0]} castShadow>
+        <boxGeometry args={[0.62, 0.95, 0.38]} />
+        <meshStandardMaterial color="#7c5cff" roughness={0.62} />
+      </mesh>
+      <mesh position={[0, 1.58, 0]} castShadow>
+        <sphereGeometry args={[0.28, 14, 10]} />
+        <meshStandardMaterial color="#f2c9a0" roughness={0.72} />
+      </mesh>
+      <mesh position={[-0.17, 0.28, 0]} castShadow>
+        <boxGeometry args={[0.2, 0.52, 0.22]} />
+        <meshStandardMaterial color="#aab4c8" roughness={0.75} />
+      </mesh>
+      <mesh position={[0.17, 0.28, 0]} castShadow>
+        <boxGeometry args={[0.2, 0.52, 0.22]} />
+        <meshStandardMaterial color="#aab4c8" roughness={0.75} />
+      </mesh>
+    </group>
+  );
 }

@@ -15,6 +15,7 @@ import { Payment, WalletTransaction } from '../models/Economy.js';
 import { issueAuthSession } from '../services/auth.service.js';
 import { creditWallet } from '../services/wallet.service.js';
 import { signAccessToken } from '../utils/jwt.js';
+import { processNextAIJob } from '../services/aiGeneration.service.js';
 
 let mongo: MongoMemoryServer;
 let app: Express;
@@ -172,6 +173,23 @@ describe('studio projects and publishing', () => {
     expect(res.body.code).toBe('validation_error');
   });
 
+  it('rejects a stale Studio save without overwriting the newer project version', async () => {
+    const creator = await makeUser({ role: 'creator' });
+    const created = await request(app).post('/api/projects').set('Authorization', bearer(creator)).send({ title: 'Versioned Project' });
+    const projectId = created.body.id as string;
+    const first = await request(app).patch(`/api/projects/${projectId}`).set('Authorization', bearer(creator))
+      .send({ title: 'Latest Local Save', expectedVersion: 1 });
+    expect(first.status).toBe(200);
+    expect(first.body.version).toBe(2);
+
+    const stale = await request(app).patch(`/api/projects/${projectId}`).set('Authorization', bearer(creator))
+      .send({ title: 'Stale Copy', expectedVersion: 1 });
+    expect(stale.status).toBe(409);
+    const project = await GameProject.findById(projectId).lean();
+    expect(project?.title).toBe('Latest Local Save');
+    expect(project?.version).toBe(2);
+  });
+
   it('does not let another creator publish or edit a project', async () => {
     const owner = await makeUser({ role: 'creator' });
     const other = await makeUser({ role: 'creator' });
@@ -205,26 +223,53 @@ describe('Gemini AI game builder', () => {
     });
     const definition = {
       title: 'AI Obby', description: 'A generated obstacle course.', assistantMessage: 'Ready to play.',
-      settings: DEFAULT_GAME_SETTINGS, sceneData,
+      developmentPlan: ['Lay out the course', 'Add a finish area'], settings: DEFAULT_GAME_SETTINGS, sceneData,
     };
-    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    const mockFetch = vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({
       candidates: [{ content: { parts: [{ text: JSON.stringify(definition) }] } }],
       usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 800, totalTokenCount: 920 },
-    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
     vi.stubGlobal('fetch', mockFetch);
     try {
+      const requestId = '10111111-1111-4111-8111-111111111111';
       const result = await request(app).post(`/api/projects/${created.body.id}/ai`)
-        .set('Authorization', bearer(user)).send({ prompt: 'Create a small obby with a finish platform', operation: 'generate', confirmed: true });
-      expect(result.status).toBe(200);
-      expect(result.body.title).toBe('AI Obby');
-      expect(result.body.sceneData.objects.some((object: { id: string }) => object.id === 'ai_finish')).toBe(true);
-      expect(result.body.usage.totalTokens).toBe(920);
+        .set('Authorization', bearer(user)).send({ prompt: 'Create a small obby with a finish platform', operation: 'generate', confirmed: true, requestId });
+      expect(result.status).toBe(202);
+      expect(result.body.status).toBe('queued');
       expect(result.body.tokenCost).toBe(30);
       expect(result.body.tokenBalance).toBe(20);
+      const duplicate = await request(app).post(`/api/projects/${created.body.id}/ai`)
+        .set('Authorization', bearer(user)).send({ prompt: 'Create a small obby with a finish platform', operation: 'generate', confirmed: true, requestId });
+      expect(duplicate.status).toBe(202);
+      expect(duplicate.body.jobId).toBe(result.body.jobId);
+      expect(await (await import('../models/AIGeneration.js')).AIGeneration.countDocuments({ projectId: created.body.id })).toBe(1);
+      await processNextAIJob();
+      const completed = await request(app).get(`/api/projects/${created.body.id}/ai/jobs/${result.body.jobId}`).set('Authorization', bearer(user));
+      expect(completed.status).toBe(200);
+      expect(completed.body.status).toBe('succeeded');
+      expect(completed.body.progress).toBe(100);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
       const saved = await GameProject.findOne({ _id: created.body.id, ownerId: user._id });
       expect(saved?.title).toBe('AI Obby');
+      expect(saved?.aiMemory?.currentPlan).toEqual(['Lay out the course', 'Add a finish area']);
+      expect(saved?.aiMemory?.architectureSummary).toContain(`${sceneData.objects.length} objects`);
+      expect(saved?.aiMemory?.lastPrompt).toBe('Create a small obby with a finish platform');
       expect(saved?.version).toBe(2);
       expect(await (await import('../models/Project.js')).GameVersion.countDocuments({ projectId: created.body.id })).toBe(2);
+
+      const edit = await request(app).post(`/api/projects/${created.body.id}/ai`)
+        .set('Authorization', bearer(user)).send({ prompt: 'Make the world brighter', operation: 'edit', confirmed: true, requestId: '20222222-2222-4222-8222-222222222222' });
+      expect(edit.status, JSON.stringify(edit.body)).toBe(202);
+      await processNextAIJob();
+      const editCompleted = await request(app).get(`/api/projects/${created.body.id}/ai/jobs/${edit.body.jobId}`).set('Authorization', bearer(user));
+      expect(editCompleted.body.status).toBe('succeeded');
+      const editRequest = JSON.parse(String(mockFetch.mock.calls[1]?.[1]?.body));
+      const editPrompt = editRequest.contents.at(-1).parts[0].text as string;
+      expect(editPrompt).toContain('Persistent project development memory');
+      expect(editPrompt).toContain('Bounded current project context');
+      const savedEdit = await GameProject.findOne({ _id: created.body.id, ownerId: user._id });
+      expect(savedEdit?.aiMemory?.previousChanges).toContain('Ready to play.');
+      expect(await (await import('../models/Project.js')).GameVersion.countDocuments({ projectId: created.body.id })).toBe(3);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -238,12 +283,41 @@ describe('Gemini AI game builder', () => {
     vi.stubGlobal('fetch', mockFetch);
     try {
       const result = await request(app).post(`/api/projects/${created.body.id}/ai`)
-        .set('Authorization', bearer(other)).send({ prompt: 'Make it a brighter world', operation: 'edit', confirmed: true });
+        .set('Authorization', bearer(other)).send({ prompt: 'Make it a brighter world', operation: 'edit', confirmed: true, requestId: '30333333-3333-4333-8333-333333333333' });
       expect(result.status).toBe(404);
       expect(mockFetch).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('profiles', () => {
+  it('returns game cards with creator data required by the profile renderer', async () => {
+    const creator = await makeUser({ avatar: '' });
+    await Game.create({
+      title: 'Profile game', slug: `profile-game-${Date.now()}`, description: 'A test game',
+      creatorId: creator._id, creatorUsername: creator.username, category: 'Adventure',
+      status: 'published', visibility: 'public', scene: INITIAL_SCENE, settings: DEFAULT_GAME_SETTINGS,
+    });
+
+    const res = await request(app).get(`/api/users/${creator.username}`).set('Authorization', bearer(creator));
+    expect(res.status).toBe(200);
+    expect(res.body.avatar).toBe('');
+    expect(res.body.games).toHaveLength(1);
+    expect(res.body.games[0].creator).toMatchObject({
+      id: String(creator._id), username: creator.username, displayName: creator.displayName,
+    });
+    expect(res.body.games[0].favorites).toBe(0);
+  });
+
+  it('returns an empty games collection for a profile without published games', async () => {
+    const creator = await makeUser({ avatar: '' });
+    const res = await request(app).get(`/api/users/${creator.username}`).set('Authorization', bearer(creator));
+    expect(res.status).toBe(200);
+    expect(res.body.avatar).toBe('');
+    expect(res.body.games).toEqual([]);
+    expect(res.body.creatorStats).toMatchObject({ games: 0, followers: 0 });
   });
 });
 
@@ -324,6 +398,55 @@ describe('matchmaking', () => {
       .set('Authorization', bearer(player))
       .send({});
     expect(res.status).toBe(404);
+  });
+
+  it('maps an instance manager 404 to a service failure instead of a missing game', async () => {
+    const creator = await makeUser();
+    const player = await makeUser();
+    const game = await makePublishedGame(creator);
+    const mockFetch = vi.fn().mockResolvedValue(new Response('route not found', { status: 404 }));
+    vi.stubGlobal('fetch', mockFetch);
+    try {
+      const res = await request(app)
+        .post(`/api/games/${game._id}/join`)
+        .set('Authorization', bearer(player))
+        .send({});
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('unavailable');
+      expect(res.body.error).toContain('(404)');
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(String(mockFetch.mock.calls[0]?.[0])).toContain('/internal/instances');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('registers an instance manager success and returns playable connection information', async () => {
+    const creator = await makeUser();
+    const player = await makeUser();
+    const game = await makePublishedGame(creator);
+    const serverUrl = 'https://games.example.test';
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      instanceId: 'inst_manager_created', gameId: String(game._id), serverUrl, maxPlayers: 10, currentPlayers: 0, inviteCode: null,
+    }), { status: 201, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', mockFetch);
+    try {
+      const joined = await request(app)
+        .post(`/api/games/${game._id}/join`)
+        .set('Authorization', bearer(player))
+        .send({});
+      expect(joined.status).toBe(200);
+      expect(joined.body.instanceId).toBe('inst_manager_created');
+      expect(joined.body.socketUrl).toBe(serverUrl);
+      expect(joined.body.server.instanceId).toBe('inst_manager_created');
+      expect(joined.body.token).toBeTruthy();
+      const registered = await GameServer.findOne({ instanceId: 'inst_manager_created' }).lean();
+      expect(registered?.gameId.toString()).toBe(String(game._id));
+      expect(registered?.status).toBe('online');
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

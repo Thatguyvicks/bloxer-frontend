@@ -18,6 +18,7 @@ import { toast } from '../store/ui';
 import { assetUrl } from '../lib/session';
 import { formatNumber, timeAgo } from '../lib/format';
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageLoader, Textarea } from '../components/ui';
+import { makeTemplateScene, STUDIO_TEMPLATES, type StudioTemplate } from '../studio/library';
 
 export default function StudioHomePage() {
   const user = useAuthStore((state) => state.user);
@@ -32,6 +33,9 @@ export default function StudioHomePage() {
   const [deleteTarget, setDeleteTarget] = useState<ProjectSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [menuId, setMenuId] = useState<string | null>(null);
+  const [templateQuery, setTemplateQuery] = useState('');
+  const [templateGenre, setTemplateGenre] = useState('');
+  const [templatePreview, setTemplatePreview] = useState<StudioTemplate | null>(null);
 
   const load = () => {
     setLoading(true);
@@ -76,6 +80,20 @@ export default function StudioHomePage() {
     }
   };
 
+  const createFromTemplate = async (template: StudioTemplate) => {
+    setCreating(true);
+    try {
+      const { sceneData, settings } = makeTemplateScene(template);
+      const result = await createProject({ title: template.name, description: template.description, sceneData, settings });
+      toast.success('Template copied to your projects', `${template.name} is ready to customize.`);
+      navigate(`/studio/${result.id}`);
+    } catch (err) {
+      toast.error('Could not create from template', err instanceof Error ? err.message : undefined);
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const remove = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -98,7 +116,7 @@ export default function StudioHomePage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Studio</h1>
-          <p className="mt-1 text-sm text-white/45">Build 3D worlds, add logic and scripts, then publish to the world.</p>
+          <p className="mt-1 text-sm text-white/45">Create 3D worlds with Kenney models, gameplay logic and multiplayer, then publish them to the world.</p>
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" loading={creating} onClick={() => void createWithAI()} icon={<Sparkles className="h-4 w-4" />}>Create with AI</Button>
@@ -120,6 +138,34 @@ export default function StudioHomePage() {
           <div><div className="text-xl font-bold">{formatNumber(games.reduce((sum, game) => sum + game.activePlayers, 0))}</div><div className="text-xs text-white/40">Playing now</div></div>
         </Card>
       </div>
+
+      <section className="mb-9 rounded-2xl border border-accent/20 bg-gradient-to-br from-accent/10 via-ink-900 to-ink-900 p-4 sm:p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div><h2 className="text-lg font-semibold">3D Kenney templates</h2><p className="mt-1 text-sm text-white/45">Start from a playable 3D world assembled from real Kenney models. Every use creates your own project copy.</p></div>
+          <div className="flex gap-2">
+            <Input aria-label="Search templates" value={templateQuery} onChange={(event) => setTemplateQuery(event.target.value)} placeholder="Find a genre…" className="h-9 w-36 sm:w-48" />
+            <select value={templateGenre} onChange={(event) => setTemplateGenre(event.target.value)} className="input h-9 w-32 text-xs"><option value="">All genres</option>{Array.from(new Set(STUDIO_TEMPLATES.map((item) => item.genre))).map((genre) => <option key={genre}>{genre}</option>)}</select>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {STUDIO_TEMPLATES.filter((template) => (!templateGenre || template.genre === templateGenre) && `${template.name} ${template.genre} ${template.description}`.toLowerCase().includes(templateQuery.toLowerCase())).map((template) => (
+            <Card key={template.id} className="overflow-hidden border-white/[0.07] bg-ink-950/60">
+              <div className="relative flex h-24 items-end justify-between overflow-hidden p-3" style={{ background: `radial-gradient(ellipse at 75% 20%, ${template.color}88, transparent 55%), linear-gradient(135deg, ${template.color}35, #101426)` }}>
+                {template.thumbnail
+                  ? <img src={template.thumbnail} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-90" />
+                  : <div className="text-3xl text-white/85">{template.icon}</div>}
+                <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/20 to-transparent" />
+                <div className="relative"><Badge>{template.difficulty}</Badge></div>
+              </div>
+              <div className="p-3.5"><div className="flex items-start justify-between gap-2"><div><div className="text-sm font-semibold">{template.name}</div><div className="text-[11px] text-accent-200">{template.genre}</div></div><div className="text-right text-[10px] text-white/35">{template.rating}<br />{template.uses}</div></div>
+                <p className="mt-2 line-clamp-2 min-h-8 text-xs leading-relaxed text-white/45">{template.description}</p>
+                <div className="mt-2 flex flex-wrap gap-1">{template.mechanics.slice(0,3).map((mechanic) => <span key={mechanic} className="rounded bg-white/[0.05] px-1.5 py-1 text-[10px] text-white/45">{mechanic}</span>)}</div>
+                <div className="mt-3 flex gap-2"><Button size="sm" variant="secondary" className="flex-1" onClick={() => setTemplatePreview(template)}>Preview details</Button><Button size="sm" className="flex-1" loading={creating} onClick={() => void createFromTemplate(template)}>Use template</Button></div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      </section>
 
       <div className="mb-8">
         <div className="mb-3 flex items-end justify-between">
@@ -222,6 +268,16 @@ export default function StudioHomePage() {
           </div>
         )}
       </div>
+
+      <Modal
+        open={Boolean(templatePreview)}
+        onClose={() => setTemplatePreview(null)}
+        title={templatePreview?.name ?? 'Template'}
+        description={templatePreview ? `${templatePreview.genre} · ${templatePreview.difficulty} · ${templatePreview.platforms.join(', ')}` : undefined}
+        footer={<><Button variant="ghost" onClick={() => setTemplatePreview(null)}>Close</Button><Button loading={creating} onClick={() => templatePreview && void createFromTemplate(templatePreview)}>Create my copy</Button></>}
+      >
+        {templatePreview && <div className="space-y-4"><div className="relative flex h-36 items-center justify-center overflow-hidden rounded-xl text-5xl" style={{background:`radial-gradient(circle, ${templatePreview.color}88, #12172a`}}>{templatePreview.thumbnail ? <img src={templatePreview.thumbnail} alt="" className="h-full w-full object-contain p-2" /> : templatePreview.icon}</div><p className="text-sm leading-relaxed text-white/65">{templatePreview.description}</p><div><div className="text-xs font-semibold text-white/70">Included gameplay</div><div className="mt-1 flex flex-wrap gap-1">{templatePreview.mechanics.map((item)=><Badge key={item}>{item}</Badge>)}</div></div><div className="grid gap-3 text-xs sm:grid-cols-2"><div><div className="font-semibold text-white/70">Starter characters and assets</div><p className="mt-1 text-white/45">{templatePreview.characters.join(', ')} · {templatePreview.assets.join(', ')}</p></div><div><div className="font-semibold text-white/70">Customize</div><p className="mt-1 text-white/45">{templatePreview.customization.join(' · ')}</p></div></div></div>}
+      </Modal>
 
       <Modal
         open={createOpen}

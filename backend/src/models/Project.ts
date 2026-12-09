@@ -1,5 +1,5 @@
 import { Schema, model, type HydratedDocument, type Types } from 'mongoose';
-import type { GameSettingsData, SceneData } from '@bloxer/shared';
+import type { GameSettingsData, ProjectAIMemory, SceneData } from '@bloxer/shared';
 import { DEFAULT_GAME_SETTINGS, INITIAL_SCENE } from '@bloxer/shared';
 
 export interface IGameProject {
@@ -14,6 +14,8 @@ export interface IGameProject {
   publishedGameId?: Types.ObjectId;
   lastSavedAt: Date;
   autosave: boolean;
+  aiMemory?: ProjectAIMemory;
+  lastAIGenerationId?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -30,6 +32,9 @@ const projectSchema = new Schema<IGameProject>(
     publishedGameId: { type: Schema.Types.ObjectId, ref: 'Game' },
     lastSavedAt: { type: Date, default: Date.now },
     autosave: { type: Boolean, default: true },
+    // Optional Mixed data keeps older project documents readable without a migration.
+    aiMemory: { type: Schema.Types.Mixed, default: undefined },
+    lastAIGenerationId: { type: Schema.Types.ObjectId, ref: 'AIGeneration', default: undefined },
   },
   { timestamps: true },
 );

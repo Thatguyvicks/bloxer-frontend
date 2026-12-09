@@ -65,6 +65,26 @@ export interface SceneObject {
   tag?: string;
   points?: number;
   intensity?: number;
+  /** Optional image URL/path used by the genuine 2D sprite renderer. */
+  sprite?: string;
+  /** Optional 2D body and collider settings. Width/height use scale.x/scale.y. */
+  body2d?: {
+    bodyType: 'static' | 'dynamic' | 'kinematic';
+    collider: 'box' | 'circle' | 'polygon' | 'none';
+    gravityScale: number;
+    friction: number;
+    restitution: number;
+    layer: number;
+    mask: number;
+    polygon?: Array<{ x: number; y: number }>;
+  };
+  renderLayer?: number;
+  renderOrder?: number;
+  flipX?: boolean;
+  flipY?: boolean;
+  animation2d?: { frames: string[]; fps: number; loop: boolean; state?: string };
+  motion2d?: { axis: 'x' | 'y'; distance: number; speed: number; phase: number };
+  spriteSheet2d?: { frameWidth: number; frameHeight: number; columns: number; rows: number; frameCount: number; fps: number; loop: boolean };
 }
 
 export type MaterialKind =
@@ -130,6 +150,15 @@ export interface WorldSettings {
   mobileControls: boolean;
   maxPlayers: number;
   roundSeconds: number;
+  /** Optional environment controls; absent values preserve existing saved scenes. */
+  weather?: 'clear' | 'rain' | 'snow' | 'storm';
+  timeOfDay?: number;
+  dayNightCycle?: boolean;
+  gameMode?: '2d' | '3d';
+  gameplayMode2d?: 'platformer' | 'topdown';
+  sceneWidth2d?: number;
+  sceneHeight2d?: number;
+  pixelGrid2d?: number;
 }
 
 export interface SpawnPoint {
@@ -152,6 +181,31 @@ export interface SceneData {
   world: WorldSettings;
   rules: LogicRule[];
   scripts: ScriptModule[];
+  /** Studio-only design data travels with the scene so AI edits and project copies stay coherent. */
+  studio?: {
+    templateId?: string;
+    templateName?: string;
+    characters: Array<{
+      id: string;
+      catalogId: string;
+      name: string;
+      genre: string;
+      style: string;
+      appearance: { color: string; accent: string; scale: number; outfit: string };
+      animations: string[];
+      abilities: string[];
+      stats: Record<string, number>;
+      progression: Array<{ level: number; xp: number; upgrades: Record<string, number> }>;
+    }>;
+    assetFavorites: string[];
+    tilemapEditMode?: boolean;
+  };
+  tilemaps?: Array<{
+    id: string; name: string; origin: { x: number; y: number }; width: number; height: number; tileSize: number;
+    selectedTileId: string;
+    tiles: Array<{ id: string; name: string; color: string; sprite?: string; collidable: boolean }>;
+    cells: Array<{ x: number; y: number; tileId: string }>;
+  }>;
 }
 
 export interface GameItem {
@@ -175,6 +229,18 @@ export interface GameSettingsData {
   contentDeclarations: string[];
   allowPrivateServers: boolean;
   region: string;
+}
+
+/** Optional, backwards-compatible project memory for the AI editor. */
+export interface ProjectAIMemory {
+  version: 1;
+  updatedAt: string;
+  architectureSummary: string;
+  implementedFeatures: string[];
+  assetIds: string[];
+  previousChanges: string[];
+  lastPrompt: string;
+  currentPlan: string[];
 }
 
 export interface PlayerNetState {
@@ -289,12 +355,20 @@ export interface StockAsset {
 }
 
 export interface ResourceManifestEntry {
+  id?: string;
   path: string;
+  name?: string;
+  category?: string;
+  url?: string;
   size: number;
   sha256: string;
   mime: string;
   pack: string;
   optional?: boolean;
+  version?: string;
+  source?: string;
+  license?: string;
+  dependencies?: string[];
 }
 
 export interface ResourceManifest {

@@ -4,7 +4,7 @@ import type { ResourceManifest, ResourceManifestEntry } from '@bloxer/shared';
 import { API_URL, isNative } from '../lib/session';
 import { downloadEntry, isEntryInstalled, removeEntry } from '../pwa/download';
 import { getProgress, storageEstimate } from '../pwa/storage';
-import { nativeProgress } from '../pwa/native';
+import { nativeProgress, readNativeText, writeNativeText } from '../pwa/native';
 
 export type ResourceStatus = 'loading' | 'needs-download' | 'downloading' | 'paused' | 'verifying' | 'ready' | 'error';
 
@@ -64,6 +64,25 @@ async function writeMeta(meta: InstallMeta): Promise<void> {
   await Preferences.set({ key: META_KEY, value: JSON.stringify(meta) });
 }
 
+async function readCachedManifest(): Promise<ResourceManifest | null> {
+  try {
+    const value = isNative()
+      ? await readNativeText('runtime-manifest.json')
+      : await (await import('../pwa/storage')).getMeta<string>('runtime-manifest');
+    if (!value) return null;
+    const manifest = JSON.parse(value) as ResourceManifest;
+    return typeof manifest.version === 'string' && Array.isArray(manifest.files) && Array.isArray(manifest.packs) ? manifest : null;
+  } catch {
+    return null;
+  }
+}
+
+async function cacheManifest(manifest: ResourceManifest): Promise<void> {
+  const serialized = JSON.stringify(manifest);
+  if (isNative()) await writeNativeText('runtime-manifest.json', serialized);
+  else await (await import('../pwa/storage')).setMeta('runtime-manifest', serialized);
+}
+
 async function entryPartial(entry: ResourceManifestEntry): Promise<number> {
   if (isNative()) return nativeProgress(entry.path);
   const progress = await getProgress(entry.path);
@@ -92,10 +111,21 @@ export const useResourcesStore = create<ResourcesState>((set, get) => ({
   initialize: async () => {
     set({ status: 'loading', error: null });
     try {
-      const res = await fetch(`${API_URL}/api/assets/manifest`);
-      if (!res.ok) throw new Error(`Could not load resource manifest (${res.status})`);
-      const manifest = (await res.json()) as ResourceManifest;
-      if (!manifest.files?.length) throw new Error('Resource manifest is empty. Run npm run assets on the server.');
+      let manifest: ResourceManifest;
+      let usingCachedManifest = false;
+      try {
+        const res = await fetch(`${API_URL}/api/assets/manifest`);
+        if (!res.ok) throw new Error(`Could not load resource manifest (${res.status})`);
+        manifest = (await res.json()) as ResourceManifest;
+        if (!manifest.files?.length || !Array.isArray(manifest.packs)) throw new Error('Resource manifest is invalid or empty.');
+        await cacheManifest(manifest);
+      } catch (networkError) {
+        const cached = await readCachedManifest();
+        if (!cached) throw networkError;
+        manifest = cached;
+        usingCachedManifest = true;
+      }
+      if (!manifest.files?.length) throw new Error('Optional resource packs are not available right now. Bundled Kenney models are still ready to use.');
       const meta = await readMeta();
       const installedPacks: Record<string, boolean> = {};
       const installedSizes: Record<string, number> = {};
@@ -114,8 +144,11 @@ export const useResourcesStore = create<ResourcesState>((set, get) => ({
       const essentialPacks = manifest.packs.filter((p) => p.essential).map((p) => p.id);
       const essentialReady = essentialPacks.length > 0 && essentialPacks.every((id) => installedPacks[id]);
       const essentialBytes = manifest.files.filter((f) => !f.optional).reduce((a, f) => a + f.size, 0);
-      const updateAvailable = Boolean(meta && meta.version !== manifest.version && essentialReady);
+      const updateAvailable = !usingCachedManifest && Boolean(meta && meta.version !== manifest.version && essentialReady);
       const storage = await storageEstimate();
+      if (essentialReady && !usingCachedManifest && meta?.version !== manifest.version) {
+        await writeMeta({ version: manifest.version, completedAt: new Date().toISOString(), packs: Object.keys(installedPacks).filter((id) => installedPacks[id]) });
+      }
       set({
         manifest,
         installedPacks,
@@ -164,6 +197,10 @@ export const useResourcesStore = create<ResourcesState>((set, get) => ({
     };
 
     try {
+      const storage = await storageEstimate();
+      if (storage?.quota && storage.quota - storage.usage < totalBytes - downloaded) {
+        throw new Error(`Not enough storage space. Free up at least ${formatBytes(totalBytes - downloaded - (storage.quota - storage.usage))} and retry.`);
+      }
       for (const entry of entries) {
         if (controller.signal.aborted) throw new DOMException('Paused', 'AbortError');
         const wasInstalled = await isEntryInstalled(entry);

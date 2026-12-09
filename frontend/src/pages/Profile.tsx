@@ -30,25 +30,47 @@ export default function ProfilePage() {
 
   const load = () => {
     setLoading(true);
+    setError(null);
+    let active = true;
     fetchProfile(username)
       .then((data) => {
-        setProfile(data);
-        setDisplayName(data.displayName);
-        setBio(data.bio ?? '');
-        setNewUsername(data.username);
-        setAvatar(data.avatar ?? '');
+        if (!active) return;
+        const safeData: ProfileData = {
+          ...data,
+          username: data.username || username,
+          displayName: data.displayName || data.username || username || 'Bloxer player',
+          bio: data.bio || '',
+          badges: Array.isArray(data.badges) ? data.badges : [],
+          games: Array.isArray(data.games) ? data.games : [],
+          followers: Number.isFinite(data.followers) ? data.followers : 0,
+          following: Number.isFinite(data.following) ? data.following : 0,
+          creatorStats: data.creatorStats ?? { games: 0, totalVisits: 0, totalLikes: 0, followers: 0 },
+        };
+        setProfile(safeData);
+        setDisplayName(safeData.displayName);
+        setBio(safeData.bio);
+        setNewUsername(safeData.username);
+        setAvatar(safeData.avatar ?? '');
       })
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false));
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : 'Could not load this profile. Please try again.');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   };
 
-  useEffect(load, [username]);
+  useEffect(() => load(), [username]);
 
   if (loading) return <PageLoader label="Loading profile…" />;
   if (error || !profile) {
     return (
       <div className="p-6">
-        <EmptyState icon={<Users className="h-6 w-6" />} title="Profile not found" description={error ?? 'This account may no longer exist.'} action={<Button onClick={() => navigate('/discover')}>Discover games</Button>} />
+        <EmptyState
+          icon={<Users className="h-6 w-6" />}
+          title={error ? 'Could not load profile' : 'Profile not found'}
+          description={error ?? 'This account may no longer exist.'}
+          action={<div className="flex flex-wrap justify-center gap-2"><Button variant="secondary" onClick={() => void load()}>Try again</Button><Button onClick={() => navigate('/discover')}>Discover games</Button></div>}
+        />
       </div>
     );
   }
@@ -117,7 +139,28 @@ export default function ProfilePage() {
     }
   };
 
-  const games = profile.games as unknown as GameCardDTO[];
+  const games: GameCardDTO[] = (Array.isArray(profile.games) ? profile.games : [])
+    .filter((game) => Boolean(game && game.id && game.slug))
+    .map((game) => ({
+      ...game,
+      title: game.title || 'Untitled game',
+      description: game.description || '',
+      category: game.category || 'Adventure',
+      activePlayers: Number.isFinite(game.activePlayers) ? game.activePlayers : 0,
+      totalVisits: Number.isFinite(game.totalVisits) ? game.totalVisits : 0,
+      likes: Number.isFinite(game.likes) ? game.likes : 0,
+      favorites: Number.isFinite(game.favorites) ? game.favorites! : 0,
+      averageRating: Number.isFinite(game.averageRating) ? game.averageRating : 0,
+      ratingCount: Number.isFinite(game.ratingCount) ? game.ratingCount : 0,
+      maxPlayers: Number.isFinite(game.maxPlayers) ? game.maxPlayers : 1,
+      createdAt: game.createdAt || profile.createdAt || new Date(0).toISOString(),
+      creator: {
+        id: game.creator?.id || profile.id,
+        username: game.creator?.username || game.creatorUsername || profile.username,
+        displayName: game.creator?.displayName || profile.displayName || profile.username,
+        ...(game.creator?.avatar || profile.avatar ? { avatar: game.creator?.avatar || profile.avatar } : {}),
+      },
+    }));
 
   return (
     <div>

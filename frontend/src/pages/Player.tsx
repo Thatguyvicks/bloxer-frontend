@@ -16,9 +16,11 @@ import {
   Zap,
 } from 'lucide-react';
 import type { PlayerNetState, SceneData } from '@bloxer/shared';
-import { SOCKET_EVENTS } from '@bloxer/shared';
+import { normalizeKenneyScene, SOCKET_EVENTS } from '@bloxer/shared';
 import type { GameDetail, JoinResult } from '../lib/types';
 import { fetchGame, joinGame, leaveGame } from '../lib/endpoints';
+import { ApiError } from '../lib/api';
+import { getGraphicsPreference, getGraphicsProfile, type GraphicsQuality } from '../lib/graphics';
 import { useAuthStore } from '../store/auth';
 import { toast } from '../store/ui';
 import { formatNumber } from '../lib/format';
@@ -89,12 +91,19 @@ export default function PlayerPage() {
   const [chatOpen, setChatOpen] = useState(false);
   const [scoreOpen, setScoreOpen] = useState(false);
   const [webglLost, setWebglLost] = useState(false);
+  const [graphicsPreference, setGraphicsPreference] = useState<GraphicsQuality>(() => getGraphicsPreference());
 
   const socketRef = useRef<Socket | null>(null);
   const sessionRef = useRef<{ gameId: string; instanceId: string } | null>(null);
   const leftRef = useRef(false);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onGraphicsChange = (event: Event) => setGraphicsPreference((event as CustomEvent<GraphicsQuality>).detail);
+    window.addEventListener('bloxer:graphics-quality', onGraphicsChange);
+    return () => window.removeEventListener('bloxer:graphics-quality', onGraphicsChange);
+  }, []);
 
   const doLeave = useCallback(async () => {
     if (leftRef.current) return;
@@ -133,7 +142,12 @@ export default function PlayerPage() {
           });
         } catch (err) {
           if (cancelled) return;
-          setError(err instanceof Error ? err.message : 'Could not join this game.');
+          const message = err instanceof ApiError && err.status === 404
+            ? 'This game could not be found or is no longer published.'
+            : err instanceof ApiError && err.status === 503
+              ? 'Game servers are temporarily unavailable. Please try again shortly.'
+              : err instanceof Error ? err.message : 'Could not join this game.';
+          setError(message);
           setStatus('error');
           return;
         }
@@ -352,19 +366,23 @@ export default function PlayerPage() {
     );
   }
 
-  const scene = game?.scene;
+  const scene = useMemo(() => game?.scene ? normalizeKenneyScene(game.scene) : undefined, [game?.scene]);
+  const graphics = getGraphicsProfile(graphicsPreference);
+  const is2DGame = scene?.world.gameMode === '2d';
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-ink-950">
       {scene && status === 'playing' ? (
         <Canvas
-          dpr={[1, 1.25]}
-          gl={{ antialias: false, powerPreference: 'low-power' }}
+          orthographic={false}
+          dpr={graphics.dpr}
+          shadows={graphics.shadows}
+          gl={{ antialias: graphics.antialias, powerPreference: graphics.quality === 'high' || graphics.quality === 'ultra' ? 'high-performance' : 'low-power' }}
           camera={{ position: [0, 2, 0], fov: 70, near: 0.1, far: 500 }}
           className="game-viewport"
         >
           <WebGLContextMonitor onContextChange={setWebglLost} />
-          <GameWorld scene={scene} collected={collected} hidden={hidden} />
+          <GameWorld scene={scene} collected={collected} hidden={hidden} quality={graphics.quality} />
           <RemotePlayers players={players} selfId={selfId} />
           <PlayerController scene={scene} socket={socketRef.current} selfId={selfId} collected={collected} onCollect={collect} />
         </Canvas>
@@ -438,9 +456,9 @@ export default function PlayerPage() {
       </div>
 
       {/* Crosshair */}
-      <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white/35">
+      {!is2DGame && <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white/35">
         <Crosshair className="h-5 w-5" />
-      </div>
+      </div>}
 
       {/* Desktop chat */}
       <div className="pointer-events-none absolute bottom-4 left-4 hidden w-80 md:block">
@@ -473,9 +491,10 @@ export default function PlayerPage() {
       </div>
 
       {/* Mobile controls */}
-      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-4 pb-[calc(1rem+var(--safe-bottom))] md:hidden">
+      {scene?.world.mobileControls && <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-4 pb-[calc(1rem+var(--safe-bottom))] md:hidden">
         <Joystick />
         <div className="flex flex-col items-end gap-2">
+          <span className="rounded-full bg-black/35 px-2 py-1 text-[10px] text-white/55">{is2DGame ? 'Side view · move + jump' : 'Drag screen to look'}</span>
           <button
             onClick={() => setChatOpen(true)}
             className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/75 backdrop-blur active:bg-white/15"
@@ -498,7 +517,7 @@ export default function PlayerPage() {
             Jump
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* Mobile chat drawer */}
       {chatOpen && (
@@ -561,7 +580,7 @@ export default function PlayerPage() {
 
       <div className="pointer-events-none absolute left-3 top-1/2 hidden -translate-y-1/2 flex-col gap-1 text-[10px] text-white/25 lg:flex">
         <span className="flex items-center gap-1"><Flag className="h-3 w-3" /> {game?.scene?.world?.mobileControls ? 'Mobile controls enabled' : 'Desktop controls'}</span>
-        <span>Drag to look · WASD move · Space jump · E interact</span>
+        <span>{is2DGame ? 'A/D move · Space jump · E interact' : 'Drag to look · WASD move · Space jump · E interact'}</span>
       </div>
     </div>
   );

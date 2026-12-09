@@ -37,7 +37,7 @@ export const getUser = asyncHandler(async (req, res) => {
   const isSelf = viewer && String(viewer._id) === String(target._id);
   if (!isSelf && target.status !== 'active') throw ApiError.notFound('User not found');
   const games = await Game.find({ creatorId: target._id, status: 'published', visibility: 'public' })
-    .select('title slug description thumbnail category activePlayers totalVisits likes averageRating ratingCount maxPlayers publishedAt createdAt creatorUsername')
+    .select('title slug description thumbnail category activePlayers totalVisits likes favorites averageRating ratingCount maxPlayers publishedAt createdAt creatorUsername')
     .sort({ activePlayers: -1 })
     .limit(24)
     .lean();
@@ -76,9 +76,16 @@ export const getUser = asyncHandler(async (req, res) => {
       averageRating: g.averageRating,
       ratingCount: g.ratingCount,
       maxPlayers: g.maxPlayers,
+      favorites: g.favorites?.length ?? 0,
       publishedAt: g.publishedAt,
       createdAt: g.createdAt,
       creatorUsername: g.creatorUsername,
+      creator: {
+        id: String(target._id),
+        username: target.username,
+        displayName: target.displayName || target.username,
+        ...(target.avatar ? { avatar: target.avatar } : {}),
+      },
     })),
     ...(isSelf ? { walletBalance: target.walletBalance, email: target.email } : {}),
   });

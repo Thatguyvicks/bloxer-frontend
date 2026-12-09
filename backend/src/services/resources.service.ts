@@ -66,7 +66,7 @@ export async function buildResourceManifest(force = false): Promise<ResourceMani
   for (const packDir of packDirs.filter((d) => d.isDirectory())) {
     const packPath = path.join(packsRoot, packDir.name);
     const packMetaPath = path.join(packPath, 'pack.json');
-    let meta: { name?: string; description?: string; essential?: boolean } = {};
+    let meta: { name?: string; description?: string; essential?: boolean; version?: string; source?: string; license?: string; dependencies?: Record<string, string[]> } = {};
     if (fs.existsSync(packMetaPath)) {
       try {
         meta = JSON.parse(await fsp.readFile(packMetaPath, 'utf8'));
@@ -82,7 +82,26 @@ export async function buildResourceManifest(force = false): Promise<ResourceMani
       const sha256 = await sha256File(full);
       const mime = MIME[path.extname(entry.rel).toLowerCase()] ?? 'application/octet-stream';
       const filePath = `${packDir.name}/${entry.rel}`;
-      files.push({ path: filePath, size: entry.size, sha256, mime, pack: packDir.name, optional: !meta.essential });
+      const category = entry.rel.startsWith('models/') ? 'models'
+        : entry.rel.startsWith('textures/') ? 'textures'
+          : entry.rel.startsWith('audio/') ? 'audio'
+            : entry.rel.startsWith('config/') ? 'runtime' : 'other';
+      files.push({
+        id: filePath,
+        path: filePath,
+        name: path.basename(entry.rel, path.extname(entry.rel)).replace(/[-_]+/g, ' '),
+        category,
+        url: `/api/assets/file/${filePath.split('/').map(encodeURIComponent).join('/')}`,
+        size: entry.size,
+        sha256,
+        mime,
+        pack: packDir.name,
+        optional: !meta.essential,
+        version: meta.version ?? '1',
+        source: meta.source ?? 'Bloxer',
+        license: meta.license ?? 'Bloxer stock resource license',
+        dependencies: meta.dependencies?.[entry.rel] ?? [],
+      });
       packSize += entry.size;
     }
     packs.push({

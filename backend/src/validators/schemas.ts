@@ -48,6 +48,24 @@ export const sceneObjectSchema = z.object({
   tag: z.string().max(40).optional(),
   points: z.number().min(-100000).max(100000).optional(),
   intensity: z.number().min(0).max(20).optional(),
+  sprite: safeUrl.optional(),
+  body2d: z.object({
+    bodyType: z.enum(['static', 'dynamic', 'kinematic']),
+    collider: z.enum(['box', 'circle', 'polygon', 'none']),
+    gravityScale: z.number().min(-10).max(10),
+    friction: z.number().min(0).max(1),
+    restitution: z.number().min(0).max(1),
+    layer: z.number().int().min(0).max(31),
+    mask: z.number().int().min(0).max(2147483647),
+    polygon: z.array(z.object({ x: z.number().finite().min(-10000).max(10000), y: z.number().finite().min(-10000).max(10000) })).max(64).optional(),
+  }).optional(),
+  renderLayer: z.number().int().min(-1000).max(1000).optional(),
+  renderOrder: z.number().int().min(-100000).max(100000).optional(),
+  flipX: z.boolean().optional(),
+  flipY: z.boolean().optional(),
+  animation2d: z.object({ frames: z.array(safeUrl).max(120), fps: z.number().min(0.1).max(60), loop: z.boolean(), state: z.string().max(40).optional() }).optional(),
+  motion2d: z.object({ axis: z.enum(['x', 'y']), distance: z.number().min(0).max(10000), speed: z.number().min(0).max(100), phase: z.number().finite() }).optional(),
+  spriteSheet2d: z.object({ frameWidth: z.number().int().min(1).max(8192), frameHeight: z.number().int().min(1).max(8192), columns: z.number().int().min(1).max(256), rows: z.number().int().min(1).max(256), frameCount: z.number().int().min(1).max(65536), fps: z.number().min(.1).max(60), loop: z.boolean() }).optional(),
 });
 
 export const logicRuleSchema = z.object({
@@ -91,6 +109,14 @@ export const sceneSchema = z.object({
     mobileControls: z.boolean(),
     maxPlayers: z.number().int().min(1).max(100),
     roundSeconds: z.number().min(0).max(86400),
+    weather: z.enum(['clear', 'rain', 'snow', 'storm']).optional().default('clear'),
+    timeOfDay: z.number().min(0).max(24).optional().default(12),
+    dayNightCycle: z.boolean().optional().default(false),
+    gameMode: z.enum(['2d', '3d']).optional().default('3d'),
+    gameplayMode2d: z.enum(['platformer', 'topdown']).optional().default('platformer'),
+    sceneWidth2d: z.number().min(64).max(100000).optional().default(120),
+    sceneHeight2d: z.number().min(36).max(100000).optional().default(68),
+    pixelGrid2d: z.number().min(0.25).max(256).optional().default(1),
   }),
   rules: z.array(logicRuleSchema).max(200),
   scripts: z
@@ -103,6 +129,26 @@ export const sceneSchema = z.object({
       }),
     )
     .max(25),
+  studio: z.object({
+    templateId: z.string().max(80).optional(),
+    templateName: z.string().max(120).optional(),
+    characters: z.array(z.object({
+      id: z.string().max(100), catalogId: z.string().max(100), name: z.string().max(100),
+      genre: z.string().max(60), style: z.string().max(60),
+      appearance: z.object({ color: hexColor, accent: hexColor, scale: z.number().min(0.25).max(4), outfit: z.string().max(100) }),
+      animations: z.array(z.string().max(60)).max(30), abilities: z.array(z.string().max(100)).max(50),
+      stats: z.record(z.string().max(60), z.number().finite().min(0).max(100000)),
+      progression: z.array(z.object({ level: z.number().int().min(1).max(1000), xp: z.number().int().min(0).max(100000000), upgrades: z.record(z.string().max(60), z.number().int().min(0).max(1000)) })).max(100),
+    })).max(100),
+    assetFavorites: z.array(z.string().max(100)).max(1000),
+    tilemapEditMode: z.boolean().optional(),
+  }).optional(),
+  tilemaps: z.array(z.object({
+    id: z.string().min(1).max(80), name: z.string().max(100), origin: z.object({ x: z.number().finite(), y: z.number().finite() }),
+    width: z.number().int().min(1).max(512), height: z.number().int().min(1).max(512), tileSize: z.number().min(.25).max(256), selectedTileId: z.string().max(80),
+    tiles: z.array(z.object({ id: z.string().max(80), name: z.string().max(80), color: hexColor, sprite: safeUrl.optional(), collidable: z.boolean() })).max(64),
+    cells: z.array(z.object({ x: z.number().int().min(0).max(511), y: z.number().int().min(0).max(511), tileId: z.string().max(80) })).max(50000),
+  })).max(16).optional(),
 });
 
 export const settingsSchema = z.object({
@@ -140,6 +186,8 @@ export const updateProfileSchema = z
 export const createProjectSchema = z.object({
   title: z.string().trim().min(2).max(80),
   description: z.string().max(2000).optional().default(''),
+  sceneData: sceneSchema.optional(),
+  settings: settingsSchema.optional(),
 });
 
 export const updateProjectSchema = z
@@ -150,6 +198,7 @@ export const updateProjectSchema = z
     sceneData: sceneSchema,
     settings: settingsSchema,
     autosave: z.boolean(),
+    expectedVersion: z.number().int().min(1).optional(),
   })
   .partial();
 

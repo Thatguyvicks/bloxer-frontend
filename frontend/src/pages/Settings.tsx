@@ -22,6 +22,7 @@ import { toast } from '../store/ui';
 import { platform } from '../lib/session';
 import { Avatar, Badge, Button, Card, Progress } from '../components/ui';
 import { THEME_META, THEME_NAMES, useThemeStore, type ThemeChoice } from '../store/theme';
+import { getGraphicsPreference, getGraphicsProfile, setGraphicsPreference, type GraphicsQuality } from '../lib/graphics';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -46,6 +47,7 @@ export default function SettingsPage() {
   const refreshStorage = useResourcesStore((state) => state.refreshStorage);
   const initialize = useResourcesStore((state) => state.initialize);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(() => getGraphicsPreference());
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -108,6 +110,26 @@ export default function SettingsPage() {
               <label className="flex h-8 items-center gap-2 rounded-lg border border-white/10 px-2 text-xs text-white/55">Custom<input aria-label="Custom accent color" type="color" value={accentColor ?? THEME_META[selectedTheme === 'system' ? 'midnight' : selectedTheme].accent} onChange={(event) => setTheme({ selectedTheme, accentColor: event.target.value })} className="h-6 w-7 cursor-pointer border-0 bg-transparent p-0" /></label>
               {accentColor && <button onClick={() => setTheme({ selectedTheme, accentColor: null })} className="text-xs text-white/45 hover:text-white">Theme accent</button>}
             </div>
+          </div>
+        </Card>
+
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-white/55">Game graphics</h2>
+              <p className="mt-1 max-w-xl text-xs text-white/40">Choose a performance profile for the 3D player. Auto adapts to this device; Low disables shadows to preserve frame rate.</p>
+            </div>
+            <label className="min-w-44">
+              <span className="label">Quality</span>
+              <select value={graphicsQuality} onChange={(event) => {
+                const value = event.target.value as GraphicsQuality;
+                setGraphicsQuality(value);
+                setGraphicsPreference(value);
+              }} className="input h-10 capitalize">
+                {(['auto', 'low', 'medium', 'high', 'ultra'] as const).map((quality) => <option key={quality} value={quality}>{quality}</option>)}
+              </select>
+              <span className="mt-1 block text-[11px] text-white/35">Current profile: {getGraphicsProfile(graphicsQuality).quality}</span>
+            </label>
           </div>
         </Card>
 

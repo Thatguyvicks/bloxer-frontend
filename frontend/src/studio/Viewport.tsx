@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Grid, OrbitControls, TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
-import type { SceneData, SceneObject, StockAsset } from '@bloxer/shared';
-import { STOCK_ASSETS } from '@bloxer/shared';
+import type { SceneData, SceneObject } from '@bloxer/shared';
+import { KENNEY_ASSETS } from '@bloxer/shared';
 import { useEditorStore, type EditorTool } from './store';
 import { setCanvasCapture, setDropProjector } from './capture';
+import { Canvas2DViewport } from './Canvas2DViewport';
+import { WorldAtmosphere } from '../player/Atmosphere';
+import { getGraphicsProfile } from '../lib/graphics';
+import { KenneyModel } from '../assets/KenneyModel';
 
 const MATERIAL_PROPS: Record<string, { metalness: number; roughness: number }> = {
   plastic: { metalness: 0.05, roughness: 0.55 },
@@ -79,49 +83,9 @@ function PrimitiveMesh({ kind, args, material }: { kind: string; args?: number[]
   }
 }
 
-function ModelParts({ object, asset }: { object: SceneObject; asset: StockAsset }) {
-  const parts = asset.parts ?? [];
-  if (parts.length === 0) {
-    return <PrimitiveMesh kind="box" material={materialFor(object)} />;
-  }
-  return (
-    <>
-      {parts.map((part, index) => (
-        <mesh
-          key={index}
-          position={[part.position.x, part.position.y, part.position.z]}
-          rotation={[part.rotation?.x ?? 0, part.rotation?.y ?? 0, part.rotation?.z ?? 0]}
-          scale={[part.scale.x, part.scale.y, part.scale.z]}
-          castShadow
-          receiveShadow
-        >
-          <PrimitiveGeometry kind={part.kind} />
-          <meshStandardMaterial {...materialFor({ ...part, transparency: 0, metalness: undefined, roughness: undefined })} />
-        </mesh>
-      ))}
-    </>
-  );
-}
-
-function PrimitiveGeometry({ kind }: { kind: string }) {
-  switch (kind) {
-    case 'sphere':
-      return <sphereGeometry args={[0.5, 20, 14]} />;
-    case 'cylinder':
-      return <cylinderGeometry args={[0.5, 0.5, 1, 20]} />;
-    case 'cone':
-      return <coneGeometry args={[0.5, 1, 20]} />;
-    case 'torus':
-      return <torusGeometry args={[0.35, 0.15, 12, 24]} />;
-    case 'plane':
-      return <planeGeometry args={[1, 1]} />;
-    default:
-      return <boxGeometry args={[1, 1, 1]} />;
-  }
-}
-
 function SpecialObject({ object }: { object: SceneObject }) {
   const material = materialFor(object);
+  if (object.assetId && KENNEY_ASSETS.some((asset) => asset.id === object.assetId)) return <KenneyModel assetId={object.assetId} />;
   switch (object.kind) {
     case 'spawn':
       return (
@@ -212,11 +176,10 @@ function SpecialObject({ object }: { object: SceneObject }) {
           <meshStandardMaterial {...material} />
         </mesh>
       );
-    case 'model': {
-      const asset = STOCK_ASSETS.find((item) => item.id === object.assetId);
-      if (asset) return <ModelParts object={object} asset={asset} />;
-      return <PrimitiveMesh kind="box" material={material} />;
-    }
+    case 'model':
+      // Scenes are normalized to Kenney model IDs on load. If an unknown ID is
+      // encountered, leave it empty rather than drawing a procedural placeholder.
+      return null;
     case 'box':
     case 'sphere':
     case 'cylinder':
@@ -273,7 +236,7 @@ function SceneObjectNode({
           onSelect(object.id);
         }}
       >
-        <SpecialObject object={object} />
+        <Suspense fallback={null}><SpecialObject object={object} /></Suspense>
         {selected && interactive && (
           <mesh position={[0, 0, 0]} visible={false}>
             <boxGeometry args={[1.2, 1.2, 1.2]} />
@@ -332,23 +295,8 @@ function CaptureBridge() {
 }
 
 function WorldLights({ scene }: { scene: SceneData }) {
-  return (
-    <>
-      <ambientLight intensity={scene.world.ambientLight} />
-      <directionalLight
-        position={[scene.world.sunPosition.x, scene.world.sunPosition.y, scene.world.sunPosition.z]}
-        intensity={scene.world.sunLight}
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-left={-80}
-        shadow-camera-right={80}
-        shadow-camera-top={80}
-        shadow-camera-bottom={-80}
-      />
-      <hemisphereLight args={[scene.world.skyColor, '#14141f', 0.6]} />
-    </>
-  );
+  const { quality } = getGraphicsProfile();
+  return <WorldAtmosphere world={scene.world} quality={quality} />;
 }
 
 function EditorScene({ preview = false }: { preview?: boolean }) {
@@ -392,15 +340,19 @@ function EditorScene({ preview = false }: { preview?: boolean }) {
 
 function LocalPreview({ scene }: { scene: SceneData }) {
   const { camera, gl } = useThree();
+  const is2D = scene.world.gameMode === '2d';
   const keys = useRef<Record<string, boolean>>({});
   const velocity = useRef(new THREE.Vector3());
+  const playerPosition = useRef(new THREE.Vector3(scene.spawn.position.x, scene.spawn.position.y + 1, scene.spawn.position.z));
+  const avatar = useRef<THREE.Group>(null);
   const yaw = useRef(scene.spawn.rotationY);
   const pitch = useRef(0);
   const grounded = useRef(false);
   const dragging = useRef(false);
 
   useEffect(() => {
-    camera.position.set(scene.spawn.position.x, scene.spawn.position.y + 1.6, scene.spawn.position.z);
+    if (is2D) camera.position.set(scene.spawn.position.x, scene.spawn.position.y + 4, scene.spawn.position.z + 28);
+    else camera.position.set(scene.spawn.position.x, scene.spawn.position.y + 1.6, scene.spawn.position.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.set(0, yaw.current, 0);
     const element = gl.domElement;
@@ -435,9 +387,11 @@ function LocalPreview({ scene }: { scene: SceneData }) {
     const keydown = down;
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', up);
-    element.addEventListener('mousedown', pointerDown);
-    window.addEventListener('mouseup', pointerUp);
-    document.addEventListener('mousemove', move);
+    if (!is2D) {
+      element.addEventListener('mousedown', pointerDown);
+      window.addEventListener('mouseup', pointerUp);
+      document.addEventListener('mousemove', move);
+    }
     return () => {
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('keyup', up);
@@ -445,10 +399,39 @@ function LocalPreview({ scene }: { scene: SceneData }) {
       window.removeEventListener('mouseup', pointerUp);
       document.removeEventListener('mousemove', move);
     };
-  }, [camera, gl, scene]);
+  }, [camera, gl, is2D, scene]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
+    if (is2D) {
+      const inputX = Number(keys.current.KeyD) - Number(keys.current.KeyA);
+      const speed = keys.current.ShiftLeft ? 12 : scene.world.walkSpeed;
+      velocity.current.x = THREE.MathUtils.damp(velocity.current.x, inputX * speed, grounded.current ? 16 : 5, dt);
+      velocity.current.y -= scene.world.gravity * dt;
+      playerPosition.current.x += velocity.current.x * dt;
+      playerPosition.current.y += velocity.current.y * dt;
+      playerPosition.current.z = scene.spawn.position.z;
+      let floor = 0;
+      for (const object of scene.objects) {
+        if (!object.collidable || object.kind === 'water') continue;
+        const halfX = Math.abs(object.scale.x || 1) / 2;
+        const halfZ = Math.abs(object.scale.z || 1) / 2;
+        const top = object.position.y + Math.abs(object.scale.y || 1) / 2;
+        if (playerPosition.current.x > object.position.x - halfX && playerPosition.current.x < object.position.x + halfX && playerPosition.current.z > object.position.z - halfZ && playerPosition.current.z < object.position.z + halfZ && top <= playerPosition.current.y + 0.2) floor = Math.max(floor, top);
+      }
+      if (playerPosition.current.y <= floor) {
+        playerPosition.current.y = floor;
+        velocity.current.y = 0;
+        grounded.current = true;
+      } else grounded.current = false;
+      if (keys.current.Space && grounded.current) {
+        velocity.current.y = scene.world.jumpVelocity;
+        grounded.current = false;
+      }
+      camera.position.set(playerPosition.current.x, scene.spawn.position.y + 4, scene.spawn.position.z + 28);
+      avatar.current?.position.copy(playerPosition.current);
+      return;
+    }
     camera.rotation.set(pitch.current, yaw.current, 0);
     const speed = keys.current.ShiftLeft ? 12 : scene.world.walkSpeed;
     const forward = new THREE.Vector3(-Math.sin(yaw.current), 0, -Math.cos(yaw.current));
@@ -497,7 +480,14 @@ function LocalPreview({ scene }: { scene: SceneData }) {
     }
   });
 
-  return null;
+  return (
+    <group ref={avatar} visible={is2D}>
+      <mesh position={[0, 0.9, 0]} castShadow><boxGeometry args={[0.62, 0.95, 0.38]} /><meshStandardMaterial color="#7c5cff" roughness={0.62} /></mesh>
+      <mesh position={[0, 1.58, 0]} castShadow><sphereGeometry args={[0.28, 14, 10]} /><meshStandardMaterial color="#f2c9a0" roughness={0.72} /></mesh>
+      <mesh position={[-0.17, 0.28, 0]} castShadow><boxGeometry args={[0.2, 0.52, 0.22]} /><meshStandardMaterial color="#aab4c8" roughness={0.75} /></mesh>
+      <mesh position={[0.17, 0.28, 0]} castShadow><boxGeometry args={[0.2, 0.52, 0.22]} /><meshStandardMaterial color="#aab4c8" roughness={0.75} /></mesh>
+    </group>
+  );
 }
 
 export function SceneViewport({ preview = false }: { preview?: boolean }) {
@@ -505,9 +495,10 @@ export function SceneViewport({ preview = false }: { preview?: boolean }) {
   const select = useEditorStore((state) => state.select);
   const settings = useEditorStore((state) => state.settings);
   const resolvedScene = useMemo(() => ({ ...scene, world: { ...scene.world, maxPlayers: settings.maxPlayers } }), [scene, settings.maxPlayers]);
-
+  if (resolvedScene.world.gameMode === '2d') return <Canvas2DViewport preview={preview} />;
   return (
     <Canvas
+      orthographic={false}
       shadows
       dpr={[1, 1.75]}
       gl={{ preserveDrawingBuffer: true, antialias: true }}

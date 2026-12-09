@@ -3,11 +3,13 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import { App as CapacitorApp } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { useAuthStore } from './store/auth';
+import { useResourcesStore } from './store/resources';
 import { useThemeApplier, useThemeStore } from './store/theme';
 import { fetchThemePreference, updateThemePreference } from './lib/endpoints';
 import { isNative } from './lib/session';
 import { AppLayout } from './components/layout/AppLayout';
 import { ResourceGate } from './components/ResourceGate';
+import { ProfileErrorBoundary } from './components/ProfileErrorBoundary';
 import { PageLoader } from './components/ui';
 
 import LoginPage from './pages/Login';
@@ -136,7 +138,7 @@ function NativeLinkHandler() {
   const navigate = useNavigate();
   useEffect(() => {
     if (!isNative()) return;
-    let remove: (() => void) | undefined;
+    const removers: Array<() => void> = [];
     void CapacitorApp.addListener('appUrlOpen', (event) => {
       try {
         const url = new URL(event.url);
@@ -153,9 +155,24 @@ function NativeLinkHandler() {
         /* ignore malformed deep links */
       }
     }).then((handle) => {
-      remove = () => void handle.remove();
+      removers.push(() => void handle.remove());
     });
-    return () => remove?.();
+    void CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+      if (canGoBack) navigate(-1);
+      else if (window.location.pathname !== '/') navigate('/', { replace: true });
+      else void CapacitorApp.exitApp();
+    }).then((handle) => {
+      removers.push(() => void handle.remove());
+    });
+    void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+      const status = useResourcesStore.getState().status;
+      if (isActive && status !== 'downloading' && status !== 'verifying') {
+        void useResourcesStore.getState().initialize();
+      }
+    }).then((handle) => {
+      removers.push(() => void handle.remove());
+    });
+    return () => removers.forEach((remove) => remove());
   }, [navigate]);
   return null;
 }
@@ -167,7 +184,8 @@ export default function App() {
       <Boot />
       <ScrollToTop />
       <NativeLinkHandler />
-      <Routes>
+      <ResourceGate>
+        <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
         <Route
@@ -184,9 +202,7 @@ export default function App() {
           path="/play/:slug"
           element={
             <RequireAuth>
-              <ResourceGate>
-                <PlayerPage />
-              </ResourceGate>
+              <PlayerPage />
             </RequireAuth>
           }
         />
@@ -194,9 +210,7 @@ export default function App() {
           path="/studio/:projectId"
           element={
             <RequireAuth>
-              <ResourceGate>
-                <StudioEditorPage />
-              </ResourceGate>
+              <StudioEditorPage />
             </RequireAuth>
           }
         />
@@ -205,16 +219,14 @@ export default function App() {
         <Route
           element={
             <RequireAuth>
-              <ResourceGate>
-                <AppLayout />
-              </ResourceGate>
+              <AppLayout />
             </RequireAuth>
           }
         >
           <Route path="/" element={<HomePage />} />
           <Route path="/discover" element={<DiscoverPage />} />
           <Route path="/game/:slug" element={<GameDetailPage />} />
-          <Route path="/profile/:username" element={<ProfilePage />} />
+          <Route path="/profile/:username" element={<ProfileErrorBoundary><ProfilePage /></ProfileErrorBoundary>} />
           <Route path="/friends" element={<FriendsPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/wallet" element={<WalletPage />} />
@@ -232,7 +244,8 @@ export default function App() {
           />
           <Route path="*" element={<NotFound />} />
         </Route>
-      </Routes>
+        </Routes>
+      </ResourceGate>
     </BrowserRouter>
   );
 }

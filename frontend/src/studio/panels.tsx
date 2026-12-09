@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -19,13 +19,15 @@ import {
   X,
 } from 'lucide-react';
 import type { GameSettingsData, LogicRule, SceneData, SceneObject, ScriptModule } from '@bloxer/shared';
-import { CATEGORIES, MATERIAL_COLORS } from '@bloxer/shared';
-import type { AssetEntry } from '../lib/types';
-import { fetchAssets } from '../lib/endpoints';
+import { CATEGORIES, KENNEY_ASSETS, MATERIAL_COLORS } from '@bloxer/shared';
 import { assetUrl } from '../lib/session';
 import { toast } from '../store/ui';
 import { useEditorStore, objectIcon, selectedObject } from './store';
 import { Badge, Button, Field, Input, Modal, Select, Textarea, Toggle } from '../components/ui';
+import { CHARACTER_LIBRARY, makeCharacterInstance, type CharacterPreset } from './library';
+import { Canvas } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import { KenneyModel } from '../assets/KenneyModel';
 
 export function HierarchyPanel() {
   const scene = useEditorStore((state) => state.scene);
@@ -109,46 +111,21 @@ export function HierarchyPanel() {
 export function AssetsPanel() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
-  const [assets, setAssets] = useState<AssetEntry[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
   const addStockAsset = useEditorStore((state) => state.addStockAsset);
   const selectedId = useEditorStore((state) => state.selectedId);
   const updateObject = useEditorStore((state) => state.updateObject);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const handle = window.setTimeout(() => {
-      fetchAssets({ q: query, category, pageSize: 60 })
-        .then((data) => {
-          if (cancelled) return;
-          setAssets(data.items.filter((asset) => asset.type !== 'material' || true));
-          setCategories(data.categories);
-        })
-        .catch((err: Error) => toast.error('Could not load assets', err.message))
-        .finally(() => !cancelled && setLoading(false));
-    }, 220);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(handle);
-    };
-  }, [query, category]);
-
-  const useAsset = (asset: AssetEntry) => {
-    if (asset.type === 'audio') {
-      toast.info('Audio asset', 'Select a logic rule action → Play sound to use this audio.');
-      return;
-    }
-    if (asset.type === 'material') {
-      if (!selectedId) {
-        toast.info('Select an object first', 'Materials are applied to the selected object.');
-        return;
-      }
-      updateObject(selectedId, { color: asset.color ?? '#7c5cff', material: (asset.material as SceneObject['material']) ?? 'plastic' });
-      toast.success('Material applied');
-      return;
-    }
+  const scene = useEditorStore((state) => state.scene);
+  const setScene = useEditorStore((state) => state.setScene);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [previewAsset, setPreviewAsset] = useState<(typeof KENNEY_ASSETS)[number] | null>(null);
+  const [assetLimit, setAssetLimit] = useState(100);
+  const favorites = scene.studio?.assetFavorites ?? [];
+  const categories = useMemo(() => [...new Set(KENNEY_ASSETS.map((asset) => asset.category))].sort(), []);
+  const visibleAssets = KENNEY_ASSETS.filter((asset) => (!favoritesOnly || favorites.includes(asset.id))
+    && (!query || `${asset.name} ${asset.category} ${asset.pack} ${asset.tags.join(' ')}`.toLowerCase().includes(query.toLowerCase()))
+    && (!category || asset.category === category));
+  useEffect(() => setAssetLimit(100), [query, category, favoritesOnly]);
+  const useAsset = (asset: (typeof KENNEY_ASSETS)[number]) => {
     const id = addStockAsset(asset.id);
     if (id) toast.success('Added to scene', asset.name);
     else toast.error('Could not add asset');
@@ -167,44 +144,74 @@ export function AssetsPanel() {
             <option key={item} value={item}>{item}</option>
           ))}
         </select>
+        <div className="flex flex-wrap gap-1">
+          {([['Forest','forest tree'],['Fantasy','fantasy magic dungeon'],['Racing','car track road'],['Survival','survival resource'],['Platformer','platform coin']] as const).map(([label, search]) => <button key={label} onClick={() => { setCategory(''); setQuery(search); setFavoritesOnly(false); }} className="rounded-full border border-white/[0.07] px-2 py-1 text-[9px] text-white/40 hover:border-accent/40 hover:text-white">{label} kit</button>)}
+          <button onClick={() => setFavoritesOnly((value) => !value)} className={`rounded-full border px-2 py-1 text-[9px] ${favoritesOnly ? 'border-gold/40 text-gold' : 'border-white/[0.07] text-white/40'}`}>★ Favorites</button>
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2 thin-scroll">
-        {loading ? (
           <div className="grid grid-cols-2 gap-2">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <div key={index} className="skeleton h-20 rounded-lg" />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2">
-            {assets.map((asset) => (
-              <button
+            {visibleAssets.slice(0, assetLimit).map((asset) => (
+              <div
                 key={asset.id}
-                draggable
-                onDragStart={(event) => {
-                  event.dataTransfer.setData('application/x-bloxer-asset', asset.id);
-                  event.dataTransfer.effectAllowed = 'copy';
-                }}
-                onClick={() => useAsset(asset)}
-                className="group rounded-lg border border-white/[0.06] bg-white/[0.02] p-2 text-left transition hover:border-accent/40 hover:bg-accent/5"
+                className="group relative rounded-lg border border-white/[0.06] bg-white/[0.02] p-2 text-left transition hover:border-accent/40 hover:bg-accent/5"
                 title={asset.description || asset.name}
               >
+                <button aria-label={favorites.includes(asset.id) ? 'Remove favorite' : 'Add favorite'} onClick={() => setScene({ ...scene, studio: { ...(scene.studio ?? { characters: [], assetFavorites: [] }), assetFavorites: favorites.includes(asset.id) ? favorites.filter((id) => id !== asset.id) : [...favorites, asset.id] } })} className={`absolute right-2 top-2 z-10 rounded px-1 text-xs ${favorites.includes(asset.id) ? 'text-gold' : 'text-white/35 hover:text-gold'}`}>★</button>
+                <button onClick={() => setPreviewAsset(asset)} aria-label={`Preview ${asset.name}`} className="absolute left-2 top-2 z-10 rounded bg-ink-950/70 px-1.5 py-0.5 text-[9px] text-white/65 hover:text-white">View</button>
+                <button draggable onDragStart={(event) => { event.dataTransfer.setData('application/x-bloxer-asset', asset.id); event.dataTransfer.effectAllowed = 'copy'; }} onClick={() => useAsset(asset)} className="w-full text-left">
                 <div className="mb-1.5 flex h-12 items-center justify-center rounded-md bg-gradient-to-br from-accent/20 to-ink-800 text-lg text-accent-200">
-                  {asset.type === 'audio' ? '♪' : asset.type === 'material' ? '◐' : asset.type === 'environment' ? '▦' : '◆'}
+                  {asset.thumbnail ? <img src={asset.thumbnail} alt="" loading="lazy" className="h-full w-full object-contain"/> : '3D'}
                 </div>
                 <div className="truncate text-[11px] font-medium text-white/75">{asset.name}</div>
                 <div className="truncate text-[10px] text-white/30">{asset.category}</div>
-              </button>
+                </button>
+              </div>
             ))}
           </div>
-        )}
-        {!loading && assets.length === 0 && <p className="px-2 py-8 text-center text-xs text-white/30">No assets found.</p>}
+        {visibleAssets.length > assetLimit && <Button variant="secondary" className="mt-3 w-full" onClick={() => setAssetLimit((limit) => limit + 100)}>Load more assets ({visibleAssets.length - assetLimit} remaining)</Button>}
+        {visibleAssets.length === 0 && <p className="px-2 py-8 text-center text-xs text-white/30">{favoritesOnly ? 'No favorites in these results.' : 'No Kenney assets found.'}</p>}
       </div>
       <p className="border-t border-white/[0.06] px-2 py-2 text-[10px] leading-relaxed text-white/30">
-        Click to add, or drag into the viewport. Materials apply to the selected object.
+        Kenney CC0 models only. Click to add, or drag into the 3D viewport.
       </p>
+      {previewAsset && <Modal open onClose={() => setPreviewAsset(null)} title={previewAsset.name}>
+        <div className="h-64 overflow-hidden rounded-xl bg-[#11151c]">
+          <Canvas camera={{ position: [3, 2.5, 3], fov: 45 }} dpr={[1, 1.5]}>
+            <ambientLight intensity={1.4}/><directionalLight position={[4, 7, 5]} intensity={2} castShadow/>
+            <Suspense fallback={null}><KenneyModel assetId={previewAsset.id}/></Suspense><OrbitControls makeDefault autoRotate/>
+          </Canvas>
+        </div>
+        <p className="mt-2 text-xs text-white/45">{previewAsset.category} · Kenney CC0 · {previewAsset.pack}</p>
+        <div className="mt-3 flex gap-2"><Button onClick={() => { useAsset(previewAsset); setPreviewAsset(null); }}>Add to scene</Button>{selectedId && <Button variant="secondary" onClick={() => { const model = KENNEY_ASSETS.find((item) => item.id === previewAsset.id)!; const max = model.dimensions ? Math.max(model.dimensions.x,model.dimensions.y,model.dimensions.z) : 0; const fit = max > 0 ? (model.type === 'character' ? 1.7 : 2.5) / max : 1; updateObject(selectedId, { assetId: model.id, name: model.name, kind: model.kind as SceneObject['kind'], scale: {x:fit,y:fit,z:fit}, color:'#ffffff'}); setPreviewAsset(null); }}>Replace selected</Button>}</div>
+      </Modal>}
     </div>
   );
+}
+
+export function CharactersPanel() {
+  const scene = useEditorStore((state) => state.scene);
+  const setScene = useEditorStore((state) => state.setScene);
+  const [query, setQuery] = useState('');
+  const [genre, setGenre] = useState('');
+  const characters = scene.studio?.characters ?? [];
+  const addCharacter = (preset: CharacterPreset) => {
+    const instance = makeCharacterInstance(preset);
+    const characterObject: SceneObject = { id: instance.id, name: instance.name, kind: 'npc', assetId: preset.assetId, position: {x:0,y:0,z:0}, rotation:{x:0,y:0,z:0}, scale:{x:instance.appearance.scale,y:instance.appearance.scale,z:instance.appearance.scale}, color:'#ffffff', material:'plastic', transparency:0, visible:true, physics:'none', collidable:false, tag:'player-character' };
+    setScene({...scene,objects:[...scene.objects,characterObject],studio:{...(scene.studio ?? {characters:[],assetFavorites:[]}),characters:[...characters,instance]}});
+    toast.success('Character added to project', `${preset.name} includes ${preset.animations.length} animation states and ${preset.abilities.length} abilities.`);
+  };
+  const updateCharacter = (id:string, mutate:(current:typeof characters[number])=>typeof characters[number]) => setScene({...scene,studio:{...(scene.studio ?? {characters:[],assetFavorites:[]}),characters:characters.map(item=>item.id===id?mutate(item):item)}});
+  const availableGenres=Array.from(new Set(CHARACTER_LIBRARY.flatMap((item)=>item.genre))).sort();
+  const filtered=CHARACTER_LIBRARY.filter(item=>(!genre||item.genre.includes(genre))&&`${item.name} ${item.category} ${item.genre.join(' ')}`.toLowerCase().includes(query.toLowerCase()));
+  return <div className="flex h-full flex-col">
+    <div className="space-y-2 border-b border-white/[0.06] p-2"><div className="text-[11px] font-semibold uppercase tracking-wider text-white/40">Kenney Characters</div><Input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search characters…" className="h-8 text-xs"/><select value={genre} onChange={e=>setGenre(e.target.value)} className="input h-8 text-xs"><option value="">All character types</option>{availableGenres.map(item=><option key={item}>{item}</option>)}</select></div>
+    <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2 thin-scroll">
+      {filtered.map(preset=><div key={preset.id} className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-2.5"><div className="flex items-center gap-2"><div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-ink-800 text-lg" style={preset.thumbnail?undefined:{background:`linear-gradient(140deg,${preset.color},${preset.accent})`}}>{preset.thumbnail?<img src={preset.thumbnail} alt="" loading="lazy" className="h-full w-full object-contain"/>:'♟'}</div><div className="min-w-0 flex-1"><div className="truncate text-xs font-semibold">{preset.name}</div><div className="text-[10px] text-white/40">{preset.category.replace(/^kenney[_-]/i,'')} · {preset.style}</div></div><button onClick={()=>addCharacter(preset)} className="rounded-lg bg-accent/20 px-2 py-1 text-[10px] text-accent-100">Add</button></div><div className="mt-2 flex flex-wrap gap-1">{preset.genre.slice(0,3).map(item=><span key={item} className="rounded bg-white/[0.05] px-1 py-0.5 text-[9px] text-white/35">{item}</span>)}</div></div>)}
+      <div className="border-t border-white/[0.07] pt-3"><div className="mb-2 text-[11px] font-semibold text-white/50">In this project · {characters.length}</div>{characters.map(character=><div key={character.id} className="mb-2 rounded-lg border border-accent/20 bg-accent/5 p-2"><div className="flex items-center gap-2"><input aria-label="Character name" value={character.name} onChange={e=>updateCharacter(character.id,c=>({...c,name:e.target.value.slice(0,80)}))} className="min-w-0 flex-1 bg-transparent text-xs font-medium outline-none"/><input aria-label="Character color" type="color" value={character.appearance.color} onChange={e=>{updateCharacter(character.id,c=>({...c,appearance:{...c.appearance,color:e.target.value}}));useEditorStore.getState().updateObject(character.id,{color:e.target.value});}} className="h-6 w-7 cursor-pointer rounded border-0 bg-transparent"/></div><div className="mt-2 grid grid-cols-2 gap-2">{Object.entries(character.stats).slice(0,4).map(([stat,value])=><label key={stat} className="text-[9px] capitalize text-white/35">{stat}<input type="number" value={value} onChange={e=>updateCharacter(character.id,c=>({...c,stats:{...c.stats,[stat]:Math.max(0,Number(e.target.value)||0)}}))} className="input mt-1 h-7 w-full text-[10px]"/></label>)}</div><div className="mt-2 flex items-center gap-2 text-[10px] text-white/40"><span>Level {character.progression.at(-1)?.level ?? 1}</span><button onClick={()=>{const last=character.progression.at(-1)??{level:1,xp:0,upgrades:{}};const next={...last,level:last.level+1,xp:0,upgrades:{...last.upgrades,health:(last.upgrades.health??0)+1}};updateCharacter(character.id,c=>({...c,progression:[...c.progression,next]}));}} className="rounded bg-white/[0.06] px-2 py-1 text-white/65">+ Health upgrade</button><span className="ml-auto">{character.animations.join(' · ')}</span></div></div>)}</div>
+      {filtered.length===0&&<p className="py-6 text-center text-xs text-white/35">No characters match.</p>}
+    </div>
+  </div>;
 }
 
 export function LogicPanel() {
@@ -479,28 +486,12 @@ export function InspectorPanel() {
             <span className="label">Sky colour</span>
             <input type="color" value={scene.world.skyColor} onChange={(event) => setWorld({ skyColor: event.target.value })} className="h-8 w-full rounded-lg border border-white/10 bg-ink-900" />
           </div>
-          <div>
-            <span className="label">Fog colour</span>
-            <input type="color" value={scene.world.fogColor} onChange={(event) => setWorld({ fogColor: event.target.value })} className="h-8 w-full rounded-lg border border-white/10 bg-ink-900" />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {WORLD_FIELDS.map((field) => (
-              <label key={field.key} className="block">
-                <span className="text-[10px] text-white/35">{field.label}</span>
-                <input
-                  type="number"
-                  value={Number(scene.world[field.key])}
-                  onChange={(event) => setWorld({ [field.key]: Number(event.target.value) } as Partial<SceneData['world']>)}
-                  className="input h-8 text-[11px]"
-                />
-              </label>
-            ))}
-          </div>
+          <div><span className="label">Fog colour</span><input type="color" value={scene.world.fogColor} onChange={(event) => setWorld({ fogColor: event.target.value })} className="h-8 w-full rounded-lg border border-white/10 bg-ink-900" /></div>
+          <label className="block"><span className="text-[10px] text-white/35">Weather</span><select value={scene.world.weather ?? 'clear'} onChange={(event) => setWorld({ weather: event.target.value as NonNullable<SceneData['world']['weather']> })} className="input h-8 text-[11px]">{(['clear', 'rain', 'snow', 'storm'] as const).map((weather) => <option key={weather} value={weather}>{weather}</option>)}</select></label>
+          <label className="block"><span className="text-[10px] text-white/35">Time of day</span><input type="number" min={0} max={24} step={0.5} value={scene.world.timeOfDay ?? 12} onChange={(event) => setWorld({ timeOfDay: Number(event.target.value) })} className="input h-8 text-[11px]" /></label>
+          <div className="grid grid-cols-2 gap-2">{WORLD_FIELDS.map((field) => <label key={field.key} className="block"><span className="text-[10px] text-white/35">{field.label}</span><input type="number" value={Number(scene.world[field.key])} onChange={(event) => setWorld({ [field.key]: Number(event.target.value) } as Partial<SceneData['world']>)} className="input h-8 text-[11px]" /></label>)}</div>
+          <div className="space-y-2 border-t border-white/[0.06] pt-3"><Toggle checked={scene.world.showGrid} onChange={(grid) => { setWorld({ showGrid: grid }); useEditorStore.getState().setGrid(grid); }} label="Show grid"/><Toggle checked={scene.world.mobileControls} onChange={(mobileControls) => setWorld({ mobileControls })} label="Mobile controls"/><Toggle checked={scene.world.dayNightCycle ?? false} onChange={(dayNightCycle) => setWorld({ dayNightCycle })} label="Day / night cycle"/></div>
           <div className="space-y-2 border-t border-white/[0.06] pt-3">
-            <Toggle checked={scene.world.showGrid} onChange={(grid) => { setWorld({ showGrid: grid }); useEditorStore.getState().setGrid(grid); }} label="Show grid" />
-            <Toggle checked={scene.world.mobileControls} onChange={(mobileControls) => setWorld({ mobileControls })} label="Mobile controls" />
-          </div>
-          <div className="border-t border-white/[0.06] pt-3">
             <span className="label">Spawn point</span>
             <VectorField label="" value={scene.spawn.position} onChange={(position) => setSpawn(position)} />
           </div>

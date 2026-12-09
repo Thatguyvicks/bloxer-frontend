@@ -6,6 +6,7 @@ import { ApiError, asyncHandler } from '../utils/http.js';
 import { audit } from '../utils/audit.js';
 import { slugify } from '../utils/ids.js';
 import { createNotification } from '../services/notifications.service.js';
+import { normalizeKenneyScene } from '@bloxer/shared';
 import type { SceneData, GameSettingsData } from '@bloxer/shared';
 
 async function ownedProject(id: string, userId: string) {
@@ -36,7 +37,7 @@ export const listProjects = asyncHandler(async (req, res) => {
 
 export const createProject = asyncHandler(async (req, res) => {
   const user = req.user!;
-  const { title, description } = req.body as { title: string; description?: string };
+  const { title, description, sceneData, settings } = req.body as { title: string; description?: string; sceneData?: SceneData; settings?: GameSettingsData };
   if (user.role === 'player') {
     user.role = 'creator';
     user.creatorSince = user.creatorSince ?? new Date();
@@ -46,6 +47,8 @@ export const createProject = asyncHandler(async (req, res) => {
     ownerId: user._id,
     title,
     description: description ?? '',
+    ...(sceneData ? { sceneData: normalizeKenneyScene(sceneData) } : {}),
+    ...(settings ? { settings } : {}),
   });
   const version = await GameVersion.create({
     projectId: project._id,
@@ -70,12 +73,13 @@ export const getProject = asyncHandler(async (req, res) => {
     title: project.title,
     description: project.description,
     thumbnail: project.thumbnail,
-    sceneData: project.sceneData,
+    sceneData: normalizeKenneyScene(project.sceneData),
     settings: project.settings,
     version: project.version,
     publishedGameId: project.publishedGameId,
     lastSavedAt: project.lastSavedAt,
     autosave: project.autosave,
+    aiMemory: project.aiMemory,
     updatedAt: project.updatedAt,
   });
 });
@@ -95,7 +99,7 @@ function assertSceneBudget(scene: SceneData) {
 }
 
 export const updateProject = asyncHandler(async (req, res) => {
-  const project = await ownedProject(req.params.id, String(req.user!._id));
+  let project = await ownedProject(req.params.id, String(req.user!._id));
   const body = req.body as {
     title?: string;
     description?: string;
@@ -103,6 +107,7 @@ export const updateProject = asyncHandler(async (req, res) => {
     sceneData?: SceneData;
     settings?: GameSettingsData;
     autosave?: boolean;
+    expectedVersion?: number;
   };
   if (body.title !== undefined) project.title = body.title;
   if (body.description !== undefined) project.description = body.description;
@@ -110,19 +115,38 @@ export const updateProject = asyncHandler(async (req, res) => {
   if (body.autosave !== undefined) project.autosave = body.autosave;
   if (body.sceneData) {
     assertSceneBudget(body.sceneData);
-    project.sceneData = body.sceneData;
+    project.sceneData = normalizeKenneyScene(body.sceneData);
   }
   if (body.settings) project.settings = body.settings;
-  project.version += 1;
-  project.lastSavedAt = new Date();
-  await project.save();
+  const savedAt = new Date();
+  if (body.expectedVersion !== undefined) {
+    const saved = await GameProject.findOneAndUpdate(
+      { _id: project._id, ownerId: req.user!._id, version: body.expectedVersion },
+      { $set: {
+        title: project.title,
+        description: project.description,
+        thumbnail: project.thumbnail,
+        sceneData: project.sceneData,
+        settings: project.settings,
+        autosave: project.autosave,
+        lastSavedAt: savedAt,
+      }, $inc: { version: 1 } },
+      { new: true, runValidators: true },
+    );
+    if (!saved) throw ApiError.conflict('This project changed on the server. Reload the latest version or explicitly save your local draft over it.');
+    project = saved;
+  } else {
+    project.version += 1;
+    project.lastSavedAt = savedAt;
+    await project.save();
+  }
 
   if (body.sceneData) {
     await GameVersion.create({
       projectId: project._id,
       versionNumber: project.version,
       label: 'Autosave',
-      sceneSnapshot: body.sceneData,
+      sceneSnapshot: project.sceneData,
       settingsSnapshot: project.settings,
       createdBy: req.user!._id,
     });

@@ -11,7 +11,7 @@ import { discoverGames, getGameDetail, getPopularGames, getRecommendedGames, get
 import { createNotification } from '../services/notifications.service.js';
 import { audit } from '../utils/audit.js';
 import { slugify } from '../utils/ids.js';
-import { INITIAL_SCENE, DEFAULT_GAME_SETTINGS } from '@bloxer/shared';
+import { INITIAL_SCENE, DEFAULT_GAME_SETTINGS, KENNEY_ASSETS, normalizeKenneyScene } from '@bloxer/shared';
 import type { SceneData } from '@bloxer/shared';
 import { createNotification as notify } from '../services/notifications.service.js';
 
@@ -71,7 +71,7 @@ export const homeFeed = asyncHandler(async (req, res) => {
 export const getGame = asyncHandler(async (req, res) => {
   const detail = await getGameDetail(req.params.id, req.authUserId);
   const servers = await (await import('../services/matchmaking.service.js')).listServers(detail.id, req.authUserId);
-  res.json({ ...detail, servers });
+  res.json({ ...detail, scene: normalizeKenneyScene(detail.scene), servers });
 });
 
 const thumbnailSvg = (title: string) => {
@@ -106,7 +106,7 @@ export const createGame = asyncHandler(async (req, res) => {
     attempt += 1;
     slug = `${baseSlug}-${attempt + 1}`;
   }
-  const scene = (project?.sceneData ?? structuredClone(INITIAL_SCENE)) as SceneData;
+  const scene = normalizeKenneyScene((project?.sceneData ?? structuredClone(INITIAL_SCENE)) as SceneData);
   const settings = project?.settings ?? DEFAULT_GAME_SETTINGS;
   const game = await Game.create({
     title: gameTitle,
@@ -197,8 +197,9 @@ export const updateGameFromProject = asyncHandler(async (req, res) => {
   if (!game) throw ApiError.notFound('Game not found or not yours');
   const project = game.projectId ? await GameProject.findOne({ _id: game.projectId, ownerId: user._id }) : null;
   if (!project) throw ApiError.notFound('Linked project not found');
-  validateSceneForPublish(project.sceneData);
-  game.scene = project.sceneData;
+  const scene = normalizeKenneyScene(project.sceneData);
+  validateSceneForPublish(scene);
+  game.scene = scene;
   game.title = project.title;
   game.maxPlayers = project.settings.maxPlayers;
   game.category = project.settings.category;
@@ -218,6 +219,10 @@ function validateSceneForPublish(scene: SceneData | undefined) {
   const hasSpawn = scene.objects.some((o) => o.tag === 'spawn' || o.kind === 'spawn');
   if (!hasSpawn) throw ApiError.badRequest('Add a spawn pad so players can join your game');
   if (scene.objects.length > 3000) throw ApiError.badRequest('Scene exceeds the 3000 object limit');
+  const kenneyIds = new Set(KENNEY_ASSETS.map((asset) => asset.id));
+  if (scene.world.gameMode !== '3d' || scene.objects.some((object) => object.visible && (!object.assetId || !kenneyIds.has(object.assetId)))) {
+    throw ApiError.badRequest('Every visible game object must use a Kenney model in a 3D scene. Open the project in Studio and save the Kenney conversion before publishing.');
+  }
   for (const script of scene.scripts ?? []) {
     try {
       new vm.Script(script.code, { filename: script.name });
@@ -233,9 +238,10 @@ export const publishGame = asyncHandler(async (req, res) => {
   if (!game) throw ApiError.notFound('Game not found or not yours');
   const project = game.projectId ? await GameProject.findOne({ _id: game.projectId, ownerId: user._id }) : null;
   const body = req.body as Record<string, unknown>;
-  validateSceneForPublish((project?.sceneData ?? game.scene) as SceneData);
+  const scene = normalizeKenneyScene((project?.sceneData ?? game.scene) as SceneData);
+  validateSceneForPublish(scene);
+  game.scene = scene;
   if (project) {
-    game.scene = project.sceneData;
     game.projectVersion = project.version;
     game.title = project.title || game.title;
   }

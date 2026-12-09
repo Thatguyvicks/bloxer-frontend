@@ -2,7 +2,17 @@ import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 
 export const isNative = () => Capacitor.isNativePlatform();
-export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+
+const DEFAULT_API_URL = 'https://bloxerbackend-production.up.railway.app';
+const configuredApiUrl = (import.meta.env.VITE_API_URL || DEFAULT_API_URL).trim();
+
+// Android blocks cleartext HTTP, so a native bundle must always talk to HTTPS.
+// Local web development can still use an HTTP API by setting VITE_API_URL.
+export const API_URL = (
+  isNative() && configuredApiUrl.startsWith('http://')
+    ? configuredApiUrl.replace(/^http:\/\//, 'https://')
+    : configuredApiUrl
+).replace(/\/$/, '');
 export const APP_NAME = import.meta.env.VITE_APP_NAME || 'Bloxer';
 export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 export const PAYSTACK_PUBLIC_KEY = import.meta.env.VITE_PAYSTACK_PUBLIC_KEY || '';
