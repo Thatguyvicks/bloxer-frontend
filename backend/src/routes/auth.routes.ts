@@ -19,6 +19,8 @@ router.post('/become-creator', requireAuth, auth.becomeCreator);
 router.get('/oauth/start', authLimiter, auth.oauthStart);
 router.get('/oauth/callback', auth.oauthCallback);
 router.get('/callback', auth.oauthCallback);
+// Backwards-compatible alias for deployments/Google clients configured with /google/callback.
+router.get('/google/callback', auth.oauthCallback);
 
 router.get('/config', async (_req, res) => {
   const settings = await getSettings();

@@ -8,6 +8,18 @@ loadDotenv({ path: path.join(backendRoot, '.env') });
 
 const boolFromString = (v: string | undefined) => v === 'true';
 
+// Railway injects RAILWAY_PUBLIC_DOMAIN automatically for public services. Derive a usable
+// backend base URL so OAuth callbacks do not silently fall back to localhost in production.
+const railwayPublicDomain = (process.env.RAILWAY_PUBLIC_DOMAIN ?? '').trim();
+const isLocalhostUrl = (value: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(value);
+const explicitBackendUrl = (process.env.BACKEND_URL ?? '').trim().replace(/\/$/, '');
+const defaultBackendUrl =
+  explicitBackendUrl && !(railwayPublicDomain && isLocalhostUrl(explicitBackendUrl))
+    ? explicitBackendUrl
+    : railwayPublicDomain
+      ? `https://${railwayPublicDomain}`
+      : 'http://localhost:5000';
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(5000),
@@ -17,7 +29,7 @@ const schema = z.object({
 
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
   GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
-  GOOGLE_CALLBACK_URL: z.string().optional().default('http://localhost:5000/api/auth/google/callback'),
+  GOOGLE_CALLBACK_URL: z.string().optional().default(`${defaultBackendUrl}/api/auth/callback`),
 
   PAYSTACK_SECRET_KEY: z.string().optional().default(''),
   PAYSTACK_PUBLIC_KEY: z.string().optional().default(''),
@@ -28,7 +40,7 @@ const schema = z.object({
   GEMINI_MODEL: z.string().optional().default('gemini-3.8-flash'),
 
   CLIENT_URL: z.string().default('http://localhost:5173'),
-  BACKEND_URL: z.string().default('http://localhost:5000'),
+  BACKEND_URL: z.string().default(defaultBackendUrl),
 
   REDIS_URL: z.string().optional().default(''),
 
@@ -61,7 +73,21 @@ export function getEnv(): Env {
     console.error(`\n[bloxer] Invalid environment configuration:\n${details}\n`);
     throw new Error('Invalid environment configuration');
   }
-  cached = parsed.data;
+  const env = parsed.data;
+  // When running on Railway, never send OAuth users back to localhost even if the
+  // dashboard still holds development values.
+  if (railwayPublicDomain) {
+    if (isLocalhostUrl(env.BACKEND_URL)) env.BACKEND_URL = `https://${railwayPublicDomain}`;
+    // Rewrite localhost or malformed callback paths (e.g. missing /api) to the canonical route.
+    if (
+      !env.GOOGLE_CALLBACK_URL ||
+      isLocalhostUrl(env.GOOGLE_CALLBACK_URL) ||
+      !/\/api\/auth\/[^/]+/.test(env.GOOGLE_CALLBACK_URL)
+    ) {
+      env.GOOGLE_CALLBACK_URL = `${env.BACKEND_URL.replace(/\/$/, '')}/api/auth/callback`;
+    }
+  }
+  cached = env;
   return cached;
 }
 
