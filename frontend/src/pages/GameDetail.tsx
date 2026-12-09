@@ -49,6 +49,7 @@ import {
 } from '../components/ui';
 import { GameRow } from '../components/GameCard';
 import { GENRES, getGameplay } from '../player/gameplay';
+import { lockGameOrientation } from '../lib/gameOrientation';
 
 const REPORT_REASONS = ['Inappropriate content', 'Scam or misleading', 'Harassment', 'Spam', 'Copyright', 'Other'];
 
@@ -147,6 +148,9 @@ export default function GameDetailPage() {
   };
 
   const play = (instanceId?: string) => {
+    if (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(max-width: 767px)').matches) {
+      void lockGameOrientation();
+    }
     const invite = params.get('invite');
     const query = new URLSearchParams();
     if (instanceId) query.set('instance', instanceId);

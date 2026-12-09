@@ -126,7 +126,24 @@ async function executeClaimedJob(job: WorkerJob, workerId: string) {
         ? await AIGeneration.find({ projectId: project._id, userId: job.userId, status: 'succeeded' })
             .select('prompt assistantMessage').sort({ createdAt: -1 }).limit(5).lean()
         : [];
-      const generated = await generateBloxerGame({
+      let generationPercent = 30;
+      const progressMessages = [
+        'Gemini is laying out the playable scene',
+        'Gemini is selecting Kenney assets and level pieces',
+        'Gemini is shaping the game rules and world settings',
+      ];
+      const generationProgress = setInterval(() => {
+        generationPercent = Math.min(68, generationPercent + 2);
+        void reportProgress(
+          String(job._id), workerId, 'generating',
+          progressMessages[Math.floor((generationPercent - 30) / 14) % progressMessages.length]!,
+          generationPercent,
+        ).catch((error) => console.error('[bloxer] AI generation progress update failed', error instanceof Error ? error.message : 'unknown error'));
+      }, 4_000);
+      generationProgress.unref();
+      let generated: Awaited<ReturnType<typeof generateBloxerGame>>;
+      try {
+        generated = await generateBloxerGame({
         prompt: job.prompt,
         ...(job.operationType === 'edit' && project.aiMemory ? { memory: project.aiMemory } : {}),
         history: priorMessages.reverse().flatMap((item) => [
@@ -151,7 +168,10 @@ async function executeClaimedJob(job: WorkerJob, workerId: string) {
         onProgress: (stage) => stage === 'generating'
           ? reportProgress(String(job._id), workerId, 'generating', 'Planning and generating the playable scene', 30)
           : reportProgress(String(job._id), workerId, 'validating', 'Checking scene rules, assets, and engine compatibility', 72),
-      });
+        });
+      } finally {
+        clearInterval(generationProgress);
+      }
       const output = {
         title: generated.title,
         description: generated.description,

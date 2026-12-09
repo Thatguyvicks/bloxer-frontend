@@ -42,6 +42,7 @@ import { useGameRuntime, currentWeaponLabel } from '../player/runtime';
 import { useControlStore } from '../store/controls';
 import { playSfx, setSfxMuted } from '../player/audio';
 import { Badge, Button, Spinner } from '../components/ui';
+import { lockGameOrientation, unlockGameOrientation } from '../lib/gameOrientation';
 
 interface JoinPayload {
   instanceId: string;
@@ -159,6 +160,7 @@ export default function PlayerPage() {
     socket?.removeAllListeners();
     socket?.disconnect();
     usePlayerInput.getState().reset();
+    void unlockGameOrientation();
     const session = sessionRef.current;
     sessionRef.current = null;
     if (session) {
@@ -379,6 +381,7 @@ export default function PlayerPage() {
   }, [countdown]);
 
   const startGame = useCallback(() => {
+    void lockGameOrientation();
     useGameRuntime.getState().setStatus('paused');
     setCountdown(3);
   }, []);
@@ -1056,7 +1059,7 @@ function LookZone() {
 
   return (
     <div
-      className="absolute inset-0 z-10 touch-none select-none md:hidden"
+      className="game-touch-overlay absolute inset-0 z-10 touch-none select-none"
       onPointerDown={(event) => {
         if (event.pointerType === 'mouse') return;
         event.preventDefault();
@@ -1101,10 +1104,10 @@ function MobileControls({
   const racing = layout === 'racing';
 
   return (
-    <div className={`absolute inset-x-0 bottom-0 z-30 flex items-end justify-between gap-2 p-4 pb-[calc(1rem+var(--safe-bottom))] md:hidden ${leftHanded ? 'flex-row-reverse' : ''}`}>
+    <div className={`game-touch-overlay absolute inset-x-0 bottom-0 z-30 flex items-end justify-between gap-2 p-2 pb-[calc(.5rem+var(--safe-bottom))] ${leftHanded ? 'flex-row-reverse' : ''}`}>
       <Joystick size={joystickSize} opacity={controlOpacity} racing={racing} />
 
-      <div className="flex max-w-[52%] flex-col items-end gap-2" style={{ opacity: controlOpacity }}>
+      <div className="flex max-w-[58vw] flex-col items-end gap-1.5" style={{ opacity: controlOpacity }}>
         <div className="flex items-center gap-2">
           <ActionButton label="Chat" onPress={onChat} small><MessageSquare className="h-5 w-5" /></ActionButton>
           {layout === 'builder' && <ActionButton label="Shop" onPress={onPanel} small><ShoppingBag className="h-5 w-5" /></ActionButton>}

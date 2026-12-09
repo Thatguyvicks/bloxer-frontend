@@ -347,6 +347,58 @@ function orbitalScene(): SceneData {
   ]);
 }
 
+function megaScene(): SceneData {
+  const objects: SceneObject[] = groundTiles('mega-deck', 'kenney:kenney-space-kit:platform-large', 7, 10, -0.12);
+  objects.push(kenneyObject('mega-spawn', 'MEGA Drop Point', 'kenney:kenney-nature-kit:sign', 0, 0.7, 22, 3, {
+    kind: 'spawn', physics: 'none', collidable: false, tag: 'spawn', rotation: { x: 0, y: Math.PI, z: 0 },
+  }));
+  // A different Kenney pack on each side of the arena makes MEGA a playable
+  // showcase of the bundled library, while keeping the model count mobile-safe.
+  const packs = new Map<string, typeof KENNEY_ASSETS[number]>();
+  for (const asset of KENNEY_ASSETS) {
+    if (asset.type !== 'model' || asset.category === 'Weapons' || asset.category === 'Characters') continue;
+    if (!packs.has(asset.pack)) packs.set(asset.pack, asset);
+  }
+  const showcase = [...packs.values()];
+  showcase.forEach((asset, index) => {
+    const angle = (index / showcase.length) * Math.PI * 2;
+    const radius = 25 + (index % 3) * 2;
+    const longest = asset.dimensions ? Math.max(asset.dimensions.x, asset.dimensions.y, asset.dimensions.z) : 1;
+    const scale = Math.min(4, Math.max(1.1, 4 / Math.max(1, longest)));
+    objects.push(kenneyObject(`mega-showcase-${index}`, asset.name, asset.id,
+      Math.cos(angle) * radius, 0.4, Math.sin(angle) * radius,
+      scale, { collidable: false, physics: 'none', rotation: { x: 0, y: -angle, z: 0 } }));
+  });
+  const enemyAssets = [
+    'kenney:kenney-mini-characters:character-zombie',
+    'kenney:kenney-mini-characters:character-raider',
+    'kenney:kenney-mini-characters:character-robot',
+  ];
+  for (let index = 0; index < 9; index += 1) {
+    const angle = (index / 9) * Math.PI * 2;
+    const x = Math.cos(angle) * (9 + (index % 2) * 5);
+    const z = Math.sin(angle) * (9 + (index % 2) * 5);
+    objects.push(kenneyObject(`mega-enemy-${index}`, `Arena Raider ${index + 1}`, enemyAssets[index % enemyAssets.length]!, x, 0, z, 1.8, {
+      kind: 'npc', physics: 'none', collidable: false, tag: 'enemy', enemy: { kind: 'melee', health: 2, damage: 12, speed: 2.2, aggro: 30, attackRange: 2.2, respawnSeconds: 8 },
+    }));
+  }
+  for (let index = 0; index < 8; index += 1) {
+    const angle = (index / 8) * Math.PI * 2;
+    objects.push(kenneyObject(`mega-cache-${index}`, 'Supply Cache', 'kenney:kenney-space-kit:barrels',
+      Math.cos(angle) * 18, 0.25, Math.sin(angle) * 18, 1.6,
+      { kind: 'collectible', physics: 'none', collidable: false, tag: 'coin', points: 20 }));
+  }
+  return demoScene(objects, { x: 0, y: 1.5, z: 22 }, {
+    skyColor: '#090d1a', fogColor: '#15172b', fogNear: 38, fogFar: 150, ambientLight: 0.85,
+    gravity: 24, jumpVelocity: 10, walkSpeed: 8, maxPlayers: 16, roundSeconds: 300,
+    gameplay: { genre: 'fps', objective: { kind: 'kills', label: 'Clear the MEGA arena', target: 12, timeLimit: 300 }, startHealth: 150, startAmmo: 60,
+      weapons: [{ name: 'MEGA Blaster', damage: 35, fireRate: 5, ammo: 60, auto: true }] },
+  }, [
+    { id: 'mega-kill-score', name: 'Arena eliminations', enabled: true, trigger: { type: 'touch', objectId: 'mega-enemy-0' }, actions: [{ type: 'add_score', value: 50 }, { type: 'give_coins', value: 2 }] },
+    { id: 'mega-supplies', name: 'Collect arena supplies', enabled: true, trigger: { type: 'collect' }, actions: [{ type: 'add_score', value: 20 }, { type: 'give_coins', value: 1 }] },
+  ]);
+}
+
 const demoGames = [
   {
     title: 'Skyline Obby',
@@ -417,6 +469,16 @@ const demoGames = [
     scene: orbitalScene,
     thumb: thumb('Orbital Outpost', '#0b1026', '#22d3ee'),
     visits: 10210,
+  },
+  {
+    title: 'MEGA',
+    slug: 'mega',
+    description: 'Drop into a third-person shooter arena built as a showcase of Kenney asset packs. Fight raiders, grab supplies and clear the arena with the MEGA Blaster.',
+    category: 'Fighting',
+    players: 16,
+    scene: megaScene,
+    thumb: thumb('MEGA', '#10152d', '#ee496d'),
+    visits: 0,
   },
 ];
 

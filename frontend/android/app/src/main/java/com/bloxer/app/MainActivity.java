@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(GameOrientationPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Keep system chrome dark so no white status/navigation bar flashes on

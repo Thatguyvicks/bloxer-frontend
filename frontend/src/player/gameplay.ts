@@ -26,7 +26,7 @@ export const GENRES: Record<GameGenre, GenreDefinition> = {
   fps: {
     id: 'fps',
     label: 'Shooter',
-    defaultCamera: 'first',
+    defaultCamera: 'third',
     layout: 'shooter',
     summary: 'Clear the arena, manage ammunition and stay alive.',
     desktop: ['WASD move', 'Mouse aim', 'Click fire', 'R reload', '1-3 weapons', 'Space jump', 'Shift sprint', 'C crouch'],
