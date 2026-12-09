@@ -20,11 +20,29 @@ import { getSettings } from '../models/Social.js';
 
 const REFRESH_COOKIE = 'bloxer_rt';
 
-function refreshCookieOptions(expiresAt: Date) {
+/**
+ * The web app and API are commonly deployed on different hosts (e.g. Netlify +
+ * Railway). A SameSite=Lax cookie is rejected in that cross-site context, so
+ * emit SameSite=None; Secure when the request origin is a different site.
+ */
+function requestIsCrossSite(req: Request): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  try {
+    const originHost = new URL(origin).hostname;
+    const apiHost = new URL(getEnv().BACKEND_URL).hostname;
+    return originHost !== apiHost;
+  } catch {
+    return false;
+  }
+}
+
+function refreshCookieOptions(req: Request, expiresAt: Date) {
+  const crossSite = requestIsCrossSite(req);
   return {
     httpOnly: true,
-    secure: getEnv().NODE_ENV === 'production',
-    sameSite: 'lax' as const,
+    secure: crossSite || getEnv().NODE_ENV === 'production',
+    sameSite: crossSite ? ('none' as const) : ('lax' as const),
     expires: expiresAt,
     path: '/api/auth',
   };
@@ -54,7 +72,7 @@ function sendAuth(
   result: Awaited<ReturnType<typeof issueAuthSession>>,
 ) {
   const nativeClient = req.headers['x-client-native'] === 'true' || req.query.native === 'true';
-  res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOptions(result.refreshExpiresAt));
+  res.cookie(REFRESH_COOKIE, result.refreshToken, refreshCookieOptions(req, result.refreshExpiresAt));
   res.json({
     accessToken: result.accessToken,
     user: safeAuthUser(result.user),

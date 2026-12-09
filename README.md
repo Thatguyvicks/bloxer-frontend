@@ -224,6 +224,32 @@ Serve `frontend/dist` from a static host or reverse proxy. Requirements:
 - Multiple API instances should share `REDIS_URL` for cache consistency and cross-instance pub/sub.
 - Use `GAME_SERVER_POOL` to fan new instances across multiple game-server hosts.
 
+### Railway deployment (API + game server)
+
+Railway exposes one port per service, so the API and the game server must run as **two services** from the same repository:
+
+| Service | Start command |
+| --- | --- |
+| API | `npm run start -w @bloxer/backend` |
+| Game server | `npm run start:gameserver -w @bloxer/backend` |
+
+Build command for both: `npm run build -w @bloxer/shared && npm run build -w @bloxer/backend`.
+
+On the game-server service:
+
+- Generate a public domain (Railway → Settings → Networking). Clients connect directly to this domain over WebSocket.
+- Give it the same `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `GAME_SERVER_SECRET`, `CLIENT_URL` and `NODE_ENV=production` as the API.
+- Leave `GAME_SERVER_PUBLIC_URL` unset to let it derive from `RAILWAY_PUBLIC_DOMAIN`, or set it explicitly to the generated public URL.
+- The process now binds Railway's injected `PORT` automatically; `GAME_SERVER_PORT` is only used when set explicitly (local development).
+
+On the API service, point matchmaking at the game-server domain:
+
+```
+GAME_SERVER_POOL=https://<game-server-service-domain>
+```
+
+If `GAME_SERVER_POOL` still contains `http://localhost:5001`, the API will try to reach a game server inside its own container and joins will fail with “Game servers are temporarily unavailable”. The frontend itself is deployed separately (Netlify or another static host) and must be rebuilt after frontend changes.
+
 ## Google OAuth setup
 
 1. Create an OAuth 2.0 **Web application** client in Google Cloud Console.
@@ -397,7 +423,8 @@ These are deliberate scope boundaries, documented rather than hidden:
 | --- | --- |
 | API exits with “Invalid environment configuration” | Check `backend/.env` against the table above; secrets must be at least 24 characters. |
 | Google button reports not configured | Set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and `VITE_GOOGLE_CLIENT_ID`, then rebuild/restart. |
-| `No game server is reachable` when joining | Start `npm run dev:game`, or set `GAME_SERVER_POOL` to reachable game servers and ensure `GAME_SERVER_SECRET` matches. |
+| `No game server is reachable` when joining | Start `npm run dev:game`, or run the game server as a second Railway service and set `GAME_SERVER_POOL` to its public URL. Ensure `GAME_SERVER_SECRET` matches and the game server has a public domain. |
+| `Cookie "bloxer_rt" rejected (cross-site, SameSite)` | The web app and API are on different hosts. The API now emits `SameSite=None; Secure` for cross-site requests; rebuild/redeploy both and use HTTPS. For local development, point `VITE_API_URL` at the local API so the cookie is first-party. |
 | Top-ups return “not configured” | Add Paystack keys and restart the API. |
 | Resources fail to download | Run `npm run assets`, then verify `GET /api/assets/manifest` returns files. The client uses `/api/assets/file/*`. |
 | Wallet operations fail on standalone MongoDB | Transactions need a replica set. The service automatically falls back to atomic non-transactional updates. |

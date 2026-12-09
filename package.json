@@ -13,6 +13,8 @@
     "dev:api": "npm run dev -w @bloxer/backend",
     "dev:game": "npm run dev:gameserver -w @bloxer/backend",
     "dev:web": "npm run dev -w @bloxer/frontend",
+    "start": "npm run start -w @bloxer/backend",
+    "start:gameserver": "npm run start:gameserver -w @bloxer/backend",
     "build": "npm run build -w @bloxer/shared && npm run build -w @bloxer/backend && npm run build -w @bloxer/frontend",
     "typecheck": "npm run typecheck -w @bloxer/shared && npm run typecheck -w @bloxer/backend && npm run typecheck -w @bloxer/frontend",
     "test": "npm run build -w @bloxer/shared && npm run test -w @bloxer/backend",
