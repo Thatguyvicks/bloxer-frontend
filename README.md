@@ -167,6 +167,7 @@ The app validates configuration at startup and fails fast with a readable error 
 | `GAME_SERVER_PUBLIC_URL` | recommended | Public URL clients connect to (defaults to `GAME_SERVER_URL`). Set this behind a proxy. |
 | `GAME_SERVER_SECRET` | yes | Shared secret for the game server internal API; minimum 8 characters. |
 | `GAME_SERVER_POOL` | optional | Comma-separated game server URLs. If omitted, `GAME_SERVER_URL` is used. |
+| `GAME_SERVER_EMBEDDED` | optional | Set `true` to run the game server inside the API process (single-service deployment). |
 | `ADMIN_EMAILS` | optional | Comma-separated emails promoted to administrator on first Google login. |
 
 ### `frontend/.env`
@@ -226,7 +227,25 @@ Serve `frontend/dist` from a static host or reverse proxy. Requirements:
 
 ### Railway deployment (API + game server)
 
-Railway exposes one port per service, so the API and the game server must run as **two services** from the same repository:
+Railway exposes one port per service. There are two supported layouts.
+
+#### Option A — one service (recommended for a demo/small deployment)
+
+Run the game server inside the API process:
+
+- Start command: `npm run start -w @bloxer/backend`
+- Build command: `npm run build -w @bloxer/shared && npm run build -w @bloxer/backend`
+- Variables (in addition to the normal API variables):
+  ```
+  GAME_SERVER_EMBEDDED=true
+  ```
+- Leave `GAME_SERVER_POOL` unset (or remove it). It is ignored in embedded mode.
+- Leave `GAME_SERVER_PUBLIC_URL` unset; the game server URL derives from `BACKEND_URL` (Railway's public API domain).
+- Keep the service at **one replica**. Game instances live in that process's memory, so scaling horizontally would split matches across replicas.
+
+The API mounts the game Socket.IO server on `/socket.io` and players connect to the same public domain as the API. This is the simplest setup and is enough for the demo games.
+
+#### Option B — two services (recommended for scaling)
 
 | Service | Start command |
 | --- | --- |
@@ -240,13 +259,15 @@ On the game-server service:
 - Generate a public domain (Railway → Settings → Networking). Clients connect directly to this domain over WebSocket.
 - Give it the same `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `GAME_SERVER_SECRET`, `CLIENT_URL` and `NODE_ENV=production` as the API.
 - Leave `GAME_SERVER_PUBLIC_URL` unset to let it derive from `RAILWAY_PUBLIC_DOMAIN`, or set it explicitly to the generated public URL.
-- The process now binds Railway's injected `PORT` automatically; `GAME_SERVER_PORT` is only used when set explicitly (local development).
+- The process binds Railway's injected `PORT` automatically; `GAME_SERVER_PORT` is only used when set explicitly (local development).
 
 On the API service, point matchmaking at the game-server domain:
 
 ```
 GAME_SERVER_POOL=https://<game-server-service-domain>
 ```
+
+Do **not** set `GAME_SERVER_EMBEDDED=true` in this layout.
 
 If `GAME_SERVER_POOL` still contains `http://localhost:5001`, the API will try to reach a game server inside its own container and joins will fail with “Game servers are temporarily unavailable”. The frontend itself is deployed separately (Netlify or another static host) and must be rebuilt after frontend changes.
 

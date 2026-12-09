@@ -115,10 +115,10 @@ export default function CreatorPage() {
   const maxRevenue = Math.max(1, ...revenueTrend.map((point) => point.revenueNgn));
 
   return (
-    <div className="px-4 py-5 sm:px-6 lg:px-8">
+    <div className="px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Creator Hub</h1>
+          <h1 className="page-title">Creator Hub</h1>
           <p className="mt-1 text-sm text-white/45">Track performance, sales and payouts across your published games.</p>
         </div>
         <div className="flex flex-wrap gap-2">

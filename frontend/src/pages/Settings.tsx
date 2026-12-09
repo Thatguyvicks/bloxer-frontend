@@ -78,9 +78,9 @@ export default function SettingsPage() {
   const packs = manifest?.packs ?? [];
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-4xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="mb-5">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Settings</h1>
+        <h1 className="page-title">Settings</h1>
         <p className="mt-1 text-sm text-white/45">Manage your account, app and downloaded resources.</p>
       </div>
 
@@ -91,12 +91,12 @@ export default function SettingsPage() {
             <Button size="sm" variant="secondary" onClick={resetTheme}>Reset</Button>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-            <button onClick={() => setTheme({ selectedTheme: 'system', accentColor })} className={`rounded-xl border p-3 text-left transition ${selectedTheme === 'system' ? 'border-accent ring-1 ring-accent/30' : 'border-white/10 hover:border-white/25'}`}>
+            <button onClick={() => setTheme({ selectedTheme: 'system', accentColor })} className={`rounded-md border p-2.5 text-left transition ${selectedTheme === 'system' ? 'border-accent ring-1 ring-accent/30' : 'border-white/10 hover:border-white/25'}`}>
               <div className="mb-2 flex h-12 items-center justify-center rounded-lg border border-white/10 bg-gradient-to-r from-ink-950 to-white text-xs font-semibold text-accent">Aa</div><div className="text-sm font-medium">System Default</div><div className="text-[11px] text-white/40">Follow device appearance</div>
             </button>
             {THEME_NAMES.map((theme) => {
               const meta = THEME_META[theme];
-              return <button key={theme} onClick={() => setTheme({ selectedTheme: theme as ThemeChoice, accentColor })} aria-pressed={selectedTheme === theme} className={`rounded-xl border p-3 text-left transition ${selectedTheme === theme ? 'border-accent ring-1 ring-accent/30' : 'border-white/10 hover:border-white/25'}`}>
+              return <button key={theme} onClick={() => setTheme({ selectedTheme: theme as ThemeChoice, accentColor })} aria-pressed={selectedTheme === theme} className={`rounded-md border p-2.5 text-left transition ${selectedTheme === theme ? 'border-accent ring-1 ring-accent/30' : 'border-white/10 hover:border-white/25'}`}>
                 <div className="mb-2 flex h-12 items-end gap-1 rounded-lg border p-2" style={{ backgroundColor: meta.bg, borderColor: `${meta.accent}66` }}>
                   <span className="h-5 w-1/2 rounded" style={{ backgroundColor: meta.surface }} /><span className="ml-auto h-3 w-4 rounded" style={{ backgroundColor: accentColor ?? meta.accent }} /><span className="ml-1 text-xs font-semibold" style={{ color: meta.text }}>Aa</span>
                 </div><div className="text-sm font-medium">{meta.label}</div><div className="text-[11px] text-white/40">Bloxer interface theme</div>
@@ -106,7 +106,7 @@ export default function SettingsPage() {
           <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-white/[0.06] pt-4">
             <div><div className="text-sm font-medium">Accent color</div><div className="text-xs text-white/40">Changes interactive highlights across Bloxer.</div></div>
             <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-              {['#7c5cff', '#38a8ff', '#a78bfa', '#34d399', '#fb923c', '#f472b6', '#ef4444', '#eab308'].map((color) => <button key={color} aria-label={`Use accent ${color}`} onClick={() => setTheme({ selectedTheme, accentColor: color })} className={`h-7 w-7 rounded-full border-2 ${accentColor === color ? 'border-white ring-2 ring-accent/50' : 'border-transparent'}`} style={{ backgroundColor: color }} />)}
+              {['#6366f1', '#3b82f6', '#22d3ee', '#10b981', '#f97316', '#ec4899', '#ef4444', '#eab308'].map((color) => <button key={color} aria-label={`Use accent ${color}`} onClick={() => setTheme({ selectedTheme, accentColor: color })} className={`h-7 w-7 rounded-full border-2 ${accentColor === color ? 'border-white ring-2 ring-accent/50' : 'border-transparent'}`} style={{ backgroundColor: color }} />)}
               <label className="flex h-8 items-center gap-2 rounded-lg border border-white/10 px-2 text-xs text-white/55">Custom<input aria-label="Custom accent color" type="color" value={accentColor ?? THEME_META[selectedTheme === 'system' ? 'midnight' : selectedTheme].accent} onChange={(event) => setTheme({ selectedTheme, accentColor: event.target.value })} className="h-6 w-7 cursor-pointer border-0 bg-transparent p-0" /></label>
               {accentColor && <button onClick={() => setTheme({ selectedTheme, accentColor: null })} className="text-xs text-white/45 hover:text-white">Theme accent</button>}
             </div>
@@ -149,13 +149,13 @@ export default function SettingsPage() {
             </Link>
           </div>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            <Link to="/wallet" className="flex items-center justify-between rounded-xl bg-white/[0.03] px-3.5 py-2.5 text-sm text-white/60 transition hover:bg-white/[0.06] hover:text-white">
+            <Link to="/wallet" className="flex items-center justify-between rounded-md bg-white/[0.03] px-3.5 py-2.5 text-sm text-white/60 transition hover:bg-white/[0.06] hover:text-white">
               <span>Wallet & payments</span><ChevronRight className="h-4 w-4" />
             </Link>
-            <Link to="/creator" className="flex items-center justify-between rounded-xl bg-white/[0.03] px-3.5 py-2.5 text-sm text-white/60 transition hover:bg-white/[0.06] hover:text-white">
+            <Link to="/creator" className="flex items-center justify-between rounded-md bg-white/[0.03] px-3.5 py-2.5 text-sm text-white/60 transition hover:bg-white/[0.06] hover:text-white">
               <span>Creator earnings</span><ChevronRight className="h-4 w-4" />
             </Link>
-            <Link to="/wallet/ai" className="flex items-center justify-between rounded-xl bg-white/[0.03] px-3.5 py-2.5 text-sm text-white/60 transition hover:bg-white/[0.06] hover:text-white">
+            <Link to="/wallet/ai" className="flex items-center justify-between rounded-md bg-white/[0.03] px-3.5 py-2.5 text-sm text-white/60 transition hover:bg-white/[0.06] hover:text-white">
               <span>Bloxer AI Token Wallet</span><ChevronRight className="h-4 w-4" />
             </Link>
           </div>
@@ -166,7 +166,7 @@ export default function SettingsPage() {
             <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-white/40"><Package className="h-4 w-4" /> Resources</h2>
             <Button size="sm" variant="secondary" onClick={() => void initialize()} icon={<RefreshCw className="h-3.5 w-3.5" />}>Check for updates</Button>
           </div>
-          <div className="mb-4 flex items-center gap-2 rounded-xl bg-white/[0.03] px-3.5 py-2.5 text-xs text-white/40">
+          <div className="mb-4 flex items-center gap-2 rounded-md bg-white/[0.03] px-3.5 py-2.5 text-xs text-white/40">
             <HardDrive className="h-4 w-4 shrink-0" />
             {storage ? `${formatBytes(storage.usage)} used${storage.quota ? ` of ${formatBytes(storage.quota)} available` : ''}` : 'Storage estimate unavailable'}
             {manifest && <span className="ml-auto">Manifest v{manifest.version}</span>}
@@ -177,7 +177,7 @@ export default function SettingsPage() {
               const progress = packDownloads[pack.id];
               const busy = progress?.status === 'downloading';
               return (
-                <div key={pack.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5">
+                <div key={pack.id} className="rounded-md border border-white/[0.06] bg-white/[0.02] p-3.5">
                   <div className="flex items-start gap-3">
                     <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${installed ? 'bg-success/15 text-success' : 'bg-white/[0.05] text-white/40'}`}>
                       {installed ? <CheckCircle2 className="h-4 w-4" /> : <Download className="h-4 w-4" />}
@@ -220,21 +220,21 @@ export default function SettingsPage() {
         <Card>
           <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-white/40"><MonitorSmartphone className="h-4 w-4" /> App & device</h2>
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white/[0.03] px-3.5 py-2.5">
               <div>
                 <div className="text-sm font-medium">Install Bloxer</div>
                 <div className="text-xs text-white/40">Add Bloxer to your home screen for instant access.</div>
               </div>
               <Button size="sm" variant="secondary" onClick={() => void install()} icon={<Smartphone className="h-4 w-4" />}>Install</Button>
             </div>
-            <div className="flex items-center justify-between rounded-xl bg-white/[0.03] px-3.5 py-2.5">
+            <div className="flex items-center justify-between rounded-md bg-white/[0.03] px-3.5 py-2.5">
               <div>
                 <div className="text-sm font-medium">Platform</div>
                 <div className="text-xs text-white/40">Current runtime</div>
               </div>
               <Badge tone="info">{platform}</Badge>
             </div>
-            <div className="flex items-center justify-between rounded-xl bg-white/[0.03] px-3.5 py-2.5">
+            <div className="flex items-center justify-between rounded-md bg-white/[0.03] px-3.5 py-2.5">
               <div>
                 <div className="text-sm font-medium">Notifications</div>
                 <div className="text-xs text-white/40">In-app notifications are delivered in real time.</div>
@@ -268,7 +268,7 @@ export default function SettingsPage() {
           </Button>
         </Card>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.05] bg-white/[0.02] px-4 py-3 text-xs text-white/30">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-white/[0.05] bg-white/[0.02] px-4 py-3 text-xs text-white/30">
           <span className="inline-flex items-center gap-1.5"><Info className="h-3.5 w-3.5" /> Bloxer 1.0.0</span>
           <span>Made for creators, built for players.</span>
         </div>

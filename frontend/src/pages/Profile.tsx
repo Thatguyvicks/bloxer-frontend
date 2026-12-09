@@ -174,7 +174,7 @@ export default function ProfilePage() {
             <Avatar src={profile.avatar} name={profile.displayName} size={96} className="ring-4 ring-ink-950" />
             <div className="pb-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{profile.displayName}</h1>
+                <h1 className="page-title">{profile.displayName}</h1>
                 {profile.role !== 'player' && <Badge tone="accent">{profile.role}</Badge>}
                 {profile.badges?.includes('founder') && <Badge tone="warning">Founder</Badge>}
               </div>

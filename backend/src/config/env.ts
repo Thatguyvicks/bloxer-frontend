@@ -56,6 +56,13 @@ const schema = z.object({
   GAME_SERVER_PUBLIC_URL: z.string().optional().default(''),
   GAME_SERVER_SECRET: z.string().min(8, 'GAME_SERVER_SECRET is required'),
   GAME_SERVER_POOL: z.string().optional().default(''),
+  // Runs the game server inside the API process so a single Railway service can
+  // host both. Set to "true" on single-service deployments.
+  GAME_SERVER_EMBEDDED: z
+    .string()
+    .optional()
+    .default('false')
+    .transform((value) => value === 'true' || value === '1'),
 
   ADMIN_EMAILS: z.string().optional().default(''),
   RESOURCE_PACK_DIR: z.string().optional().default(''),

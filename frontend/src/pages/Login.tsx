@@ -144,7 +144,7 @@ export default function LoginPage() {
   const googleConfigured = Boolean(GOOGLE_CLIENT_ID) && config?.googleEnabled !== false;
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
+    <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden px-4 py-6 sm:py-10">
       <div className="pointer-events-none absolute -left-40 top-0 h-[420px] w-[420px] rounded-full bg-accent/20 blur-[140px]" />
       <div className="pointer-events-none absolute -right-20 bottom-0 h-[360px] w-[360px] rounded-full bg-aqua/10 blur-[120px]" />
 
@@ -169,7 +169,7 @@ export default function LoginPage() {
               { icon: Users, label: 'Multiplayer', text: 'Live game servers' },
               { icon: Sparkles, label: 'Creator payouts', text: 'Earn from your games' },
             ].map((item) => (
-              <div key={item.label} className="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4">
+              <div key={item.label} className="rounded-lg border border-white/[0.07] bg-white/[0.03] p-4">
                 <item.icon className="h-5 w-5 text-accent-300" />
                 <div className="mt-2 text-sm font-semibold">{item.label}</div>
                 <div className="text-xs text-white/40">{item.text}</div>
@@ -179,8 +179,8 @@ export default function LoginPage() {
         </motion.div>
 
         <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }}>
-          <Card className="border-white/10 p-7 shadow-float">
-            <div className="mb-7 flex items-center gap-3 lg:hidden">
+          <Card className="border-white/10 p-5 shadow-float sm:p-7">
+            <div className="mb-6 flex items-center gap-3 lg:hidden">
               <Brand size={38} />
               <span className="text-2xl font-black">Bloxer</span>
             </div>
@@ -188,21 +188,21 @@ export default function LoginPage() {
             <p className="mt-1 text-sm text-white/45">Sign in with Google to jump into Bloxer.</p>
 
             {config?.maintenanceMode && (
-              <div className="mt-5 rounded-xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm text-amber-200">
+              <div className="mt-5 rounded-md border border-gold/30 bg-gold/10 px-4 py-3 text-sm text-amber-200">
                 <strong>Maintenance mode:</strong> {config.maintenanceMessage || 'Some features are temporarily unavailable.'}
               </div>
             )}
 
             {error && (
-              <div className="mt-5 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-red-200">{error}</div>
+              <div className="mt-5 rounded-md border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-red-200">{error}</div>
             )}
 
             {nativeError && (
-              <div className="mt-5 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-red-200">{nativeError}</div>
+              <div className="mt-5 rounded-md border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-red-200">{nativeError}</div>
             )}
 
             {nativeHandoff && handoffCode && (
-              <div className="mt-5 rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-emerald-200">
+              <div className="mt-5 rounded-md border border-success/30 bg-success/10 px-4 py-3 text-sm text-emerald-200">
                 <p className="font-semibold">You are signed in.</p>
                 <p className="mt-1 text-emerald-200/80">Return to the Bloxer app to finish signing in.</p>
                 <Button
@@ -218,7 +218,7 @@ export default function LoginPage() {
 
             <div className="mt-7">
               {!googleConfigured ? (
-                <div className="rounded-xl border border-white/10 bg-ink-900/60 p-4 text-sm text-white/55">
+                <div className="rounded-md border border-white/10 bg-ink-900/60 p-4 text-sm text-white/55">
                   <div className="mb-1 font-semibold text-white">Google sign-in is not configured</div>
                   <p>
                     Set <code className="rounded bg-white/10 px-1">GOOGLE_CLIENT_ID</code> and{' '}
@@ -259,7 +259,7 @@ export default function LoginPage() {
               )}
             </div>
 
-            <div className="mt-7 flex items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-xs text-white/40">
+            <div className="mt-7 flex items-center gap-2 rounded-md border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-xs text-white/40">
               <Gamepad2 className="h-4 w-4 shrink-0 text-accent-300" />
               New here? Signing in creates your Bloxer account automatically.
             </div>

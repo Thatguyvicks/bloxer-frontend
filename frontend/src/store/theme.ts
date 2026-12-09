@@ -1,20 +1,33 @@
 import { create } from 'zustand';
 import { useEffect } from 'react';
 
-export const THEME_NAMES = ['midnight', 'light', 'amoled', 'ocean', 'purple-haze', 'emerald', 'sunset', 'rose'] as const;
+export const THEME_NAMES = [
+  'midnight',
+  'graphite',
+  'cobalt',
+  'light',
+  'amoled',
+  'ocean',
+  'purple-haze',
+  'emerald',
+  'sunset',
+  'rose',
+] as const;
 export type BuiltInTheme = (typeof THEME_NAMES)[number];
 export type ThemeChoice = BuiltInTheme | 'system';
 export interface ThemePreferences { selectedTheme: ThemeChoice; accentColor: string | null }
 
 export const THEME_META: Record<BuiltInTheme, { label: string; accent: string; bg: string; surface: string; text: string }> = {
-  midnight: { label: 'Midnight', accent: '#7c5cff', bg: '#07070c', surface: '#0f0f1a', text: '#f8fafc' },
-  light: { label: 'Light', accent: '#6842f0', bg: '#f4f5f8', surface: '#ffffff', text: '#171923' },
-  amoled: { label: 'AMOLED', accent: '#39a0ff', bg: '#000000', surface: '#080808', text: '#ffffff' },
-  ocean: { label: 'Ocean', accent: '#38a8ff', bg: '#071321', surface: '#0c1d31', text: '#f4f9ff' },
-  'purple-haze': { label: 'Purple Haze', accent: '#a78bfa', bg: '#100b1d', surface: '#1a122b', text: '#faf7ff' },
-  emerald: { label: 'Emerald', accent: '#34d399', bg: '#07140f', surface: '#0c2118', text: '#f2fff8' },
-  sunset: { label: 'Sunset', accent: '#fb923c', bg: '#1b100b', surface: '#28180f', text: '#fff8f1' },
-  rose: { label: 'Rose', accent: '#f472b6', bg: '#1a0d16', surface: '#281321', text: '#fff5fa' },
+  midnight: { label: 'Midnight', accent: '#6366f1', bg: '#06070b', surface: '#0e1017', text: '#f4f6fb' },
+  graphite: { label: 'Graphite', accent: '#94a3b8', bg: '#0b0c0f', surface: '#15171c', text: '#f1f5f9' },
+  cobalt: { label: 'Cobalt', accent: '#3b82f6', bg: '#050b16', surface: '#0b1628', text: '#f2f7ff' },
+  light: { label: 'Light', accent: '#4f46e5', bg: '#f2f3f7', surface: '#ffffff', text: '#171923' },
+  amoled: { label: 'AMOLED', accent: '#22d3ee', bg: '#000000', surface: '#050505', text: '#ffffff' },
+  ocean: { label: 'Ocean', accent: '#0ea5e9', bg: '#05121e', surface: '#0a1d2e', text: '#f0f9ff' },
+  'purple-haze': { label: 'Purple Haze', accent: '#a855f7', bg: '#0e0918', surface: '#181026', text: '#faf5ff' },
+  emerald: { label: 'Emerald', accent: '#10b981', bg: '#05130e', surface: '#0a1f17', text: '#ecfdf5' },
+  sunset: { label: 'Sunset', accent: '#f97316', bg: '#160f0a', surface: '#24160d', text: '#fff7ed' },
+  rose: { label: 'Rose', accent: '#ec4899', bg: '#160b12', surface: '#24101c', text: '#fff1f7' },
 };
 
 const STORAGE_KEY = 'bloxer-theme-preferences';

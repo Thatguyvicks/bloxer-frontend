@@ -28,8 +28,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary:
-    'bg-accent text-white hover:bg-accent-400 active:bg-accent-600 shadow-[0_10px_30px_-12px_rgba(124,92,255,0.9)]',
-  secondary: 'bg-white/10 text-white hover:bg-white/[0.14] border border-white/10',
+    'bg-accent text-white hover:bg-accent-400 active:bg-accent-600 shadow-[0_8px_24px_-14px_rgba(0,0,0,0.9)]',
+  secondary: 'bg-white/[0.08] text-white hover:bg-white/[0.13] border border-white/10',
   ghost: 'bg-transparent text-white/70 hover:bg-white/[0.07] hover:text-white',
   danger: 'bg-danger text-white hover:bg-red-500',
   success: 'bg-success text-ink-950 font-semibold hover:bg-emerald-300',
@@ -37,9 +37,9 @@ const buttonVariants: Record<ButtonVariant, string> = {
 };
 
 const buttonSizes: Record<ButtonSize, string> = {
-  sm: 'h-9 px-3 text-xs gap-1.5 rounded-lg',
-  md: 'h-11 px-4 text-sm gap-2 rounded-xl',
-  lg: 'h-13 px-6 text-base gap-2.5 rounded-xl min-h-[3.25rem]',
+  sm: 'h-9 px-3 text-xs gap-1.5 rounded-md',
+  md: 'h-11 px-4 text-sm gap-2 rounded-md',
+  lg: 'h-13 px-6 text-base gap-2.5 rounded-md min-h-[3.25rem]',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
@@ -79,7 +79,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       aria-label={label}
       title={label}
       className={classNames(
-        'inline-flex items-center justify-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-40',
+        'inline-flex items-center justify-center rounded-md text-white/60 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-40',
         size === 'sm' ? 'h-8 w-8' : 'h-10 w-10',
         className,
       )}
@@ -211,7 +211,7 @@ export function Badge({
   return (
     <span
       className={classNames(
-        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide',
+        'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-wide',
         tones[tone],
         className,
       )}
@@ -262,8 +262,8 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center">
-      {icon && <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.05] text-white/40">{icon}</div>}
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-6 py-12 text-center">
+      {icon && <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-white/[0.05] text-white/40">{icon}</div>}
       <h3 className="text-base font-semibold text-white">{title}</h3>
       {description && <p className="mt-1.5 max-w-sm text-sm text-white/45">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
@@ -277,7 +277,7 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function GameCardSkeleton() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/[0.06] bg-ink-850">
+    <div className="overflow-hidden rounded-lg border border-white/[0.06] bg-ink-850">
       <Skeleton className="aspect-video rounded-none" />
       <div className="space-y-2 p-4">
         <Skeleton className="h-4 w-3/4" />
@@ -369,7 +369,7 @@ export function Modal({
             exit={{ y: 20, opacity: 0, scale: 0.98 }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
             className={classNames(
-              'relative max-h-[92vh] w-full overflow-hidden rounded-t-3xl border border-white/10 bg-ink-850 shadow-float sm:rounded-2xl',
+              'relative max-h-[92vh] w-full overflow-hidden rounded-t-xl border border-white/10 bg-ink-850 shadow-float sm:rounded-xl',
               widths[size],
             )}
             onClick={(event) => event.stopPropagation()}
@@ -407,13 +407,13 @@ export function Tabs<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={classNames('hide-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-white/[0.04] p-1', className)}>
+    <div className={classNames('hide-scrollbar flex gap-1 overflow-x-auto rounded-md bg-white/[0.04] p-1', className)}>
       {tabs.map((tab) => (
         <button
           key={tab.value}
           onClick={() => onChange(tab.value)}
           className={classNames(
-            'whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition',
+            'whitespace-nowrap rounded px-3.5 py-2 text-sm font-medium transition',
             value === tab.value ? 'bg-white/10 text-white shadow-sm' : 'text-white/50 hover:text-white',
           )}
         >

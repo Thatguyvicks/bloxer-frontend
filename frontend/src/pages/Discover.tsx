@@ -88,24 +88,24 @@ export default function DiscoverPage() {
   };
 
   return (
-    <div className="px-4 py-5 sm:px-6 lg:px-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Discover</h1>
+    <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <div className="mb-5 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="page-title">Discover</h1>
           <p className="mt-1 text-sm text-white/45">Find your next adventure across {total.toLocaleString()} worlds.</p>
         </div>
-        <Button variant="secondary" onClick={() => setCodeOpen(true)} icon={<KeyRound className="h-4 w-4" />}>
-          Join with code
+        <Button variant="secondary" size="sm" onClick={() => setCodeOpen(true)} icon={<KeyRound className="h-4 w-4" />} className="shrink-0">
+          <span className="hidden sm:inline">Join code</span>
         </Button>
       </div>
 
-      <form onSubmit={submitSearch} className="mb-4 flex gap-2">
+      <form onSubmit={submitSearch} className="mb-4 flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by game, creator or tag…"
+            placeholder="Search games, creators or tags…"
             className="h-11 pl-10"
           />
           {search && (
@@ -114,10 +114,12 @@ export default function DiscoverPage() {
             </button>
           )}
         </div>
-        <Button type="submit">Search</Button>
-        <Button type="button" variant="secondary" onClick={() => setShowFilters((value) => !value)} icon={<SlidersHorizontal className="h-4 w-4" />} className="shrink-0">
-          <span className="hidden sm:inline">Filters</span>
-        </Button>
+        <div className="flex gap-2">
+          <Button type="submit" className="flex-1 sm:flex-none">Search</Button>
+          <Button type="button" variant="secondary" onClick={() => setShowFilters((value) => !value)} icon={<SlidersHorizontal className="h-4 w-4" />} className="shrink-0">
+            <span>Filters</span>
+          </Button>
+        </div>
       </form>
 
       {showFilters && (

@@ -112,10 +112,10 @@ export default function StudioHomePage() {
   if (loading) return <PageLoader label="Loading your projects…" />;
 
   return (
-    <div className="px-4 py-5 sm:px-6 lg:px-8">
+    <div className="px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Studio</h1>
+          <h1 className="page-title">Studio</h1>
           <p className="mt-1 text-sm text-white/45">Create 3D worlds with Kenney models, gameplay logic and multiplayer, then publish them to the world.</p>
         </div>
         <div className="flex gap-2">
@@ -139,7 +139,7 @@ export default function StudioHomePage() {
         </Card>
       </div>
 
-      <section className="mb-9 rounded-2xl border border-accent/20 bg-gradient-to-br from-accent/10 via-ink-900 to-ink-900 p-4 sm:p-5">
+      <section className="mb-9 rounded-lg border border-accent/20 bg-gradient-to-br from-accent/10 via-ink-900 to-ink-900 p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><h2 className="text-lg font-semibold">3D Kenney templates</h2><p className="mt-1 text-sm text-white/45">Start from a playable 3D world assembled from real Kenney models. Every use creates your own project copy.</p></div>
           <div className="flex gap-2">
@@ -187,7 +187,7 @@ export default function StudioHomePage() {
             {projects.map((project) => {
               const published = games.find((game) => game.id === project.publishedGameId);
               return (
-                <div key={project.id} className="group relative overflow-hidden rounded-2xl border border-white/[0.07] bg-ink-850 transition hover:border-white/[0.15]">
+                <div key={project.id} className="group relative overflow-hidden rounded-lg border border-white/[0.07] bg-ink-850 transition hover:border-white/[0.15]">
                   <Link to={`/studio/${project.id}`} className="block">
                     <div className="relative aspect-video overflow-hidden bg-gradient-to-br from-accent-800/60 via-ink-850 to-ink-900">
                       {project.thumbnail ? (

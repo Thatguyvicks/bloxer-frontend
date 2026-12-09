@@ -28,7 +28,7 @@ export class GameErrorBoundary extends Component<Props, State> {
       const detailPath = window.location.pathname.replace(/^\/play\//, '/game/');
       return (
         <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-ink-950 px-6 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-danger/15 text-2xl text-red-300">!</div>
+          <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-danger/15 text-2xl text-red-300">!</div>
           <h1 className="text-xl font-semibold">This game could not be displayed</h1>
           <p className="max-w-md text-sm text-white/45">
             Something went wrong while loading the 3D world. Reload the game, or go back to the game page and try again.

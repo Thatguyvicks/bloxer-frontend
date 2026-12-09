@@ -40,11 +40,11 @@ export default function HomePage() {
   const heroImage = assetUrl(hero?.thumbnail);
 
   return (
-    <div className="px-4 py-5 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
       {/* Hero */}
       <section className="mb-8">
         {hero ? (
-          <div className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-ink-850">
+          <div className="relative overflow-hidden rounded-xl border border-white/[0.07] bg-ink-850">
             <div className="absolute inset-0">
               {heroImage ? (
                 <img src={heroImage} alt="" className="h-full w-full object-cover opacity-40" />
@@ -53,7 +53,7 @@ export default function HomePage() {
               )}
               <div className="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/80 to-transparent" />
             </div>
-            <div className="relative max-w-2xl px-6 py-10 sm:px-10 sm:py-14 lg:py-16">
+            <div className="relative max-w-2xl px-4 py-7 sm:px-10 sm:py-14 lg:py-16">
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <Badge tone="accent">
                   <Sparkles className="h-3 w-3" /> Featured
@@ -64,7 +64,7 @@ export default function HomePage() {
               <motion.h1
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="text-3xl font-black leading-tight tracking-tight sm:text-5xl"
+                className="text-[1.9rem] font-black leading-[1.05] tracking-[-0.03em] sm:text-5xl"
               >
                 {hero.title}
               </motion.h1>
@@ -78,14 +78,14 @@ export default function HomePage() {
                 </span>
                 <span>by {hero.creator.displayName}</span>
               </div>
-              <div className="mt-6 flex flex-wrap gap-2.5">
-                <Link to={`/play/${hero.slug}`}>
-                  <Button size="lg" icon={<Zap className="h-4 w-4" />}>
+              <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
+                <Link to={`/play/${hero.slug}`} className="sm:w-auto">
+                  <Button size="lg" className="w-full sm:w-auto" icon={<Zap className="h-4 w-4" />}>
                     Play now
                   </Button>
                 </Link>
-                <Link to={`/game/${hero.slug}`}>
-                  <Button size="lg" variant="secondary">
+                <Link to={`/game/${hero.slug}`} className="sm:w-auto">
+                  <Button size="lg" className="w-full sm:w-auto" variant="secondary">
                     View details
                   </Button>
                 </Link>
@@ -93,7 +93,7 @@ export default function HomePage() {
             </div>
           </div>
         ) : loading ? (
-          <div className="skeleton h-64 rounded-3xl sm:h-80" />
+          <div className="skeleton h-60 rounded-xl sm:h-80" />
         ) : (
           <Card className="p-10 text-center">
             <h1 className="text-2xl font-bold">The Bloxer universe is waiting</h1>
@@ -198,10 +198,10 @@ export default function HomePage() {
       )}
 
       {/* Create CTA */}
-      <section className="overflow-hidden rounded-3xl border border-accent/20 bg-gradient-to-r from-accent/15 via-ink-850 to-ink-850 p-6 sm:p-8">
-        <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+      <section className="overflow-hidden rounded-xl border border-accent/20 bg-gradient-to-r from-accent/15 via-ink-850 to-ink-850 p-6 sm:p-8">
+        <div className="flex flex-col items-stretch justify-between gap-5 sm:flex-row sm:items-center">
           <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-white shadow-glow">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-accent text-white shadow-glow">
               <TrendingUp className="h-6 w-6" />
             </div>
             <div>
@@ -211,8 +211,8 @@ export default function HomePage() {
               </p>
             </div>
           </div>
-          <Link to="/studio">
-            <Button size="lg">Start creating</Button>
+          <Link to="/studio" className="sm:w-auto">
+            <Button size="lg" className="w-full sm:w-auto">Start creating</Button>
           </Link>
         </div>
       </section>
@@ -228,7 +228,7 @@ function TrendingRow({ game, rank }: { game: GameCardDTO; rank: number }) {
       className="surface surface-hover flex items-center gap-3 p-3 text-left"
     >
       <span className="w-6 shrink-0 text-center text-lg font-black text-white/20">{rank}</span>
-      <div className="relative h-14 w-20 shrink-0 overflow-hidden rounded-lg bg-ink-800">
+      <div className="relative h-14 w-20 shrink-0 overflow-hidden rounded-md bg-ink-800">
         {game.thumbnail ? <img src={assetUrl(game.thumbnail)} alt="" className="h-full w-full object-cover" loading="lazy" /> : null}
       </div>
       <div className="min-w-0">

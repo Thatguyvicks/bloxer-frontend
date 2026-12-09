@@ -10,6 +10,7 @@ import { GameSession } from './models/Server.js';
 import { closeRedis } from './config/redis.js';
 import { closeNotificationSocket } from './sockets/notifications.js';
 import { startAIGenerationWorker, stopAIGenerationWorker } from './services/aiGeneration.service.js';
+import { attachGameServer, shutdownGameServer } from './game-servers/runtime.js';
 
 async function main() {
   const env = getEnv();
@@ -20,6 +21,23 @@ async function main() {
   const app = createApp();
   const server = http.createServer(app);
   initNotificationSocket(server, env.CLIENT_URL);
+
+  if (env.GAME_SERVER_EMBEDDED) {
+    const configured = env.GAME_SERVER_PUBLIC_URL.trim();
+    const isLocalUrl = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(configured);
+    const publicUrl = (configured && !isLocalUrl ? configured : env.BACKEND_URL).replace(/\/$/, '');
+    attachGameServer(server, {
+      publicUrl,
+      allowedOrigins: [
+        env.CLIENT_URL,
+        'capacitor://localhost',
+        'ionic://localhost',
+        'http://localhost',
+        'https://localhost',
+      ],
+    });
+    console.log(`[bloxer] Embedded game server enabled (public: ${publicUrl})`);
+  }
 
   server.listen(env.PORT, () => {
     console.log(`[bloxer] API listening on http://localhost:${env.PORT}`);
@@ -67,6 +85,7 @@ async function main() {
     clearInterval(earningsTimer);
     clearInterval(sessionCleanupTimer);
     stopAIGenerationWorker();
+    if (env.GAME_SERVER_EMBEDDED) await shutdownGameServer().catch(() => undefined);
     await closeNotificationSocket().catch(() => undefined);
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await closeRedis().catch(() => undefined);

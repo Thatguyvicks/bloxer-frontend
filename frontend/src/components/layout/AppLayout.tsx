@@ -132,9 +132,9 @@ export function AppLayout() {
   };
 
   return (
-    <div className="flex min-h-screen bg-ink-950">
+    <div className="flex min-h-[100dvh] bg-ink-950">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/[0.06] bg-ink-900/70 backdrop-blur-xl lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-white/[0.06] bg-ink-900/80 backdrop-blur-xl lg:flex">
         <Link to="/" className="flex items-center gap-2.5 px-5 py-5">
           <Brand />
           <span className="text-xl font-bold tracking-tight">Bloxer</span>
@@ -151,7 +151,7 @@ export function AppLayout() {
         </nav>
 
         <div className="border-t border-white/[0.06] p-3">
-          <div className="mb-3 flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2">
+          <div className="mb-3 flex items-center justify-between rounded-md bg-white/[0.04] px-3 py-2">
             <span className="flex items-center gap-1.5 text-sm font-semibold text-gold">
               <Coins className="h-4 w-4" /> {formatNumber(user.walletBalance)}
             </span>
@@ -159,7 +159,7 @@ export function AppLayout() {
               Add
             </Link>
           </div>
-          <Link to={`/profile/${user.username}`} className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-white/[0.05]">
+          <Link to={`/profile/${user.username}`} className="flex items-center gap-3 rounded-md px-2 py-2 transition hover:bg-white/[0.05]">
             <Avatar src={user.avatar} name={user.displayName} size={36} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold">{user.displayName}</div>
@@ -168,7 +168,7 @@ export function AppLayout() {
           </Link>
           <button
             onClick={() => void logout().then(() => navigate('/login'))}
-            className="mt-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-white/45 transition hover:bg-danger/10 hover:text-red-300"
+            className="mt-1 flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm text-white/45 transition hover:bg-danger/10 hover:text-red-300"
           >
             <LogOut className="h-4 w-4" /> Sign out
           </button>
@@ -182,7 +182,7 @@ export function AppLayout() {
           <motion.aside
             initial={{ x: -300 }}
             animate={{ x: 0 }}
-            className="absolute inset-y-0 left-0 flex w-72 flex-col border-r border-white/10 bg-ink-900"
+            className="absolute inset-y-0 left-0 flex w-[82%] max-w-xs flex-col border-r border-white/10 bg-ink-900"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-5">
@@ -200,7 +200,7 @@ export function AppLayout() {
               ))}
             </nav>
             <div className="border-t border-white/[0.06] p-4">
-              <Link to="/wallet" className="mb-3 flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2">
+              <Link to="/wallet" className="mb-3 flex items-center justify-between rounded-md bg-white/[0.04] px-3 py-2">
                 <span className="text-sm text-white/50">Balance</span>
                 <span className="flex items-center gap-1.5 text-sm font-semibold text-gold">
                   <Coins className="h-4 w-4" /> {formatNumber(user.walletBalance)}
@@ -208,7 +208,7 @@ export function AppLayout() {
               </Link>
               <button
                 onClick={() => void logout().then(() => navigate('/login'))}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-white/50 hover:bg-danger/10 hover:text-red-300"
+                className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm text-white/50 hover:bg-danger/10 hover:text-red-300"
               >
                 <LogOut className="h-4 w-4" /> Sign out
               </button>
@@ -218,9 +218,9 @@ export function AppLayout() {
       )}
 
       {/* Main column */}
-      <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
-        <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/80 backdrop-blur-xl">
-          <div className="flex h-14 items-center gap-2 px-3 sm:h-16 sm:px-6">
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
+        <header className="safe-top sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/85 backdrop-blur-xl">
+          <div className="flex h-12 items-center gap-2 px-3 sm:h-16 sm:px-6">
             <IconButton label="Open menu" className="lg:hidden" onClick={() => setMenuOpen(true)}>
               <Menu className="h-5 w-5" />
             </IconButton>
@@ -277,14 +277,14 @@ export function AppLayout() {
           </form>
         </header>
 
-        <main className="min-w-0 flex-1 pb-24 lg:pb-10">
+        <main className="min-w-0 flex-1 pb-[calc(var(--nav-height)+var(--safe-bottom)+1rem)] lg:pb-10">
           <Outlet />
         </main>
       </div>
 
       {/* Mobile bottom nav */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-ink-900/95 pb-[var(--safe-bottom)] backdrop-blur-xl lg:hidden">
-        <div className="grid grid-cols-5">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-ink-900/95 backdrop-blur-xl lg:hidden">
+        <div className="mx-auto grid max-w-lg grid-cols-5">
           {[
             { to: '/', label: 'Home', icon: Home, end: true },
             { to: '/discover', label: 'Discover', icon: Compass },
@@ -297,16 +297,28 @@ export function AppLayout() {
               to={item.to}
               end={item.end}
               className={({ isActive }) =>
-                `flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium ${
-                  isActive ? 'text-accent-300' : 'text-white/40'
+                `relative flex h-[var(--nav-height)] flex-col items-center justify-center gap-1 text-[10px] font-semibold tracking-wide ${
+                  isActive ? 'text-white' : 'text-white/40'
                 }`
               }
             >
-              <item.icon className={item.label === 'Create' ? 'h-6 w-6 rounded-full bg-accent p-1 text-white' : 'h-5 w-5'} />
-              {item.label}
+              {({ isActive }) => (
+                <>
+                  {isActive && <span className="absolute inset-x-5 top-0 h-0.5 rounded-full bg-accent" />}
+                  <item.icon
+                    className={
+                      item.label === 'Create'
+                        ? 'h-8 w-8 rounded-md bg-accent p-1.5 text-white shadow-[0_8px_20px_-10px_rgba(0,0,0,0.9)]'
+                        : 'h-5 w-5'
+                    }
+                  />
+                  <span className={isActive ? 'text-accent-200' : undefined}>{item.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
         </div>
+        <div className="safe-bottom" />
       </nav>
     </div>
   );
@@ -330,7 +342,7 @@ function NavItemLink({ item }: { item: NavItem }) {
 export function Brand({ size = 32 }: { size?: number }) {
   return (
     <span
-      className="relative inline-flex items-center justify-center rounded-xl bg-gradient-to-br from-accent-400 to-accent-700 font-black text-white shadow-glow"
+      className="relative inline-flex items-center justify-center rounded-lg bg-gradient-to-br from-accent-400 to-accent-700 font-black text-white shadow-glow"
       style={{ width: size, height: size, fontSize: size * 0.5 }}
     >
       B

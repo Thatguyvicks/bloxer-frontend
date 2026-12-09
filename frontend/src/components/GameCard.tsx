@@ -27,7 +27,7 @@ export function GameCard({ game, index = 0, compact = false }: { game: GameCardD
     >
       <Link
         to={`/game/${game?.slug || ''}`}
-        className="group block overflow-hidden rounded-2xl border border-white/[0.06] bg-ink-850 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.14] hover:shadow-card"
+        className="group block overflow-hidden rounded-lg border border-white/[0.06] bg-ink-850 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.14] hover:shadow-card"
       >
         <div className={`relative aspect-video overflow-hidden bg-gradient-to-br ${gradient}`}>
           {thumbnail ? (
@@ -57,7 +57,7 @@ export function GameCard({ game, index = 0, compact = false }: { game: GameCardD
             )}
           </div>
           <div className="absolute inset-0 flex items-center justify-center opacity-0 transition group-hover:opacity-100">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-white shadow-glow">
+            <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-accent text-white shadow-glow">
               <Play className="ml-0.5 h-5 w-5 fill-white" />
             </span>
           </div>
@@ -79,7 +79,7 @@ export function GameRow({ games, loading }: { games: GameCardDTO[]; loading?: bo
     return (
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {Array.from({ length: 5 }).map((_, index) => (
-          <div key={index} className="overflow-hidden rounded-2xl border border-white/[0.06] bg-ink-850">
+          <div key={index} className="overflow-hidden rounded-lg border border-white/[0.06] bg-ink-850">
             <div className="skeleton aspect-video rounded-none" />
             <div className="space-y-2 p-4">
               <div className="skeleton h-4 w-2/3" />

@@ -344,7 +344,7 @@ export default function PlayerPage() {
   if (status === 'error') {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-ink-950 px-6 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-danger/15 text-red-300">
+        <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-danger/15 text-red-300">
           <X className="h-7 w-7" />
         </div>
         <h1 className="text-xl font-semibold">Could not join the game</h1>
@@ -410,7 +410,7 @@ export default function PlayerPage() {
               <span className="hidden sm:inline">Leave</span>
             </Button>
             {game && (
-              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/45 px-3 py-1.5 backdrop-blur">
+              <div className="flex items-center gap-2 rounded-md border border-white/10 bg-black/45 px-3 py-1.5 backdrop-blur">
                 <span className="max-w-[140px] truncate text-sm font-semibold sm:max-w-[260px]">{game.title}</span>
                 {round.startedAt && <Badge tone="accent">Round live</Badge>}
               </div>
@@ -418,15 +418,15 @@ export default function PlayerPage() {
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1.5">
-            <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-black/45 px-3 py-1.5 text-sm font-semibold text-gold backdrop-blur">
+            <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-3 py-1.5 text-sm font-semibold text-gold backdrop-blur">
               <Coins className="h-4 w-4" /> {formatNumber(coins)}
             </div>
-            <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-black/45 px-3 py-1.5 text-sm font-semibold text-white backdrop-blur">
+            <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-3 py-1.5 text-sm font-semibold text-white backdrop-blur">
               <Trophy className="h-4 w-4 text-gold" /> {formatNumber(score)}
             </div>
             <button
               onClick={() => setScoreOpen((value) => !value)}
-              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-black/45 px-3 py-1.5 text-sm font-semibold text-white/80 backdrop-blur hover:text-white"
+              className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-3 py-1.5 text-sm font-semibold text-white/80 backdrop-blur hover:text-white"
               aria-label="Player list"
             >
               <Users className="h-4 w-4" /> {players.length}
@@ -438,7 +438,7 @@ export default function PlayerPage() {
         </div>
 
         {scoreOpen && (
-          <div className="pointer-events-auto absolute right-3 top-16 w-64 rounded-xl border border-white/10 bg-black/70 p-2 shadow-float backdrop-blur">
+          <div className="pointer-events-auto absolute right-3 top-16 w-64 rounded-lg border border-white/10 bg-black/70 p-2 shadow-float backdrop-blur">
             <div className="mb-1 flex items-center justify-between px-1.5 py-1 text-xs font-semibold uppercase tracking-wider text-white/40">
               <span>Players</span>
               <button onClick={() => setScoreOpen(false)} aria-label="Close"><X className="h-3.5 w-3.5" /></button>
@@ -465,7 +465,7 @@ export default function PlayerPage() {
       {/* Desktop chat */}
       <div className="pointer-events-none absolute bottom-4 left-4 hidden w-80 md:block">
         <div className="pointer-events-auto">
-          <div className="mb-1.5 flex items-center justify-between rounded-t-xl border border-b-0 border-white/10 bg-black/50 px-3 py-1.5 text-xs font-semibold text-white/55 backdrop-blur">
+          <div className="mb-1.5 flex items-center justify-between rounded-t-md border border-b-0 border-white/10 bg-black/50 px-3 py-1.5 text-xs font-semibold text-white/55 backdrop-blur">
             <span className="flex items-center gap-1.5"><MessageSquare className="h-3.5 w-3.5" /> Chat</span>
           </div>
           <div className="h-40 overflow-y-auto border border-white/10 bg-black/40 p-2 text-xs thin-scroll backdrop-blur">
@@ -477,7 +477,7 @@ export default function PlayerPage() {
             ))}
             <div ref={chatEndRef} />
           </div>
-          <form onSubmit={sendChat} className="flex gap-1.5 rounded-b-xl border border-t-0 border-white/10 bg-black/50 p-1.5 backdrop-blur">
+          <form onSubmit={sendChat} className="flex gap-1.5 rounded-b-md border border-t-0 border-white/10 bg-black/50 p-1.5 backdrop-blur">
             <input
               value={chatInput}
               onChange={(event) => setChatInput(event.target.value.slice(0, 200))}
@@ -524,12 +524,12 @@ export default function PlayerPage() {
       {/* Mobile chat drawer */}
       {chatOpen && (
         <div className="absolute inset-0 z-30 flex flex-col justify-end bg-black/50 backdrop-blur-sm md:hidden" onClick={() => setChatOpen(false)}>
-          <div className="max-h-[70vh] rounded-t-2xl border-t border-white/10 bg-ink-900 p-3" onClick={(event) => event.stopPropagation()}>
+          <div className="max-h-[70vh] rounded-t-lg border-t border-white/10 bg-ink-900 p-3" onClick={(event) => event.stopPropagation()}>
             <div className="mb-2 flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-sm font-semibold"><MessageSquare className="h-4 w-4" /> Chat</span>
               <button onClick={() => setChatOpen(false)} aria-label="Close chat"><X className="h-5 w-5 text-white/50" /></button>
             </div>
-            <div className="mb-2 h-52 overflow-y-auto rounded-xl bg-black/30 p-2 text-xs thin-scroll">
+            <div className="mb-2 h-52 overflow-y-auto rounded-md bg-black/30 p-2 text-xs thin-scroll">
               {chat.map((entry, index) => (
                 <div key={`${entry.at}-${index}`} className="mb-1 break-words">
                   <span className={entry.system ? 'text-aqua' : 'font-semibold text-accent-300'}>{entry.username}</span>

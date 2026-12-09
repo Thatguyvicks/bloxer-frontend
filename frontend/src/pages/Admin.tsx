@@ -330,9 +330,9 @@ export default function AdminPage() {
   if (loading) return <PageLoader label="Loading admin dashboard…" />;
 
   return (
-    <div className="px-4 py-5 sm:px-6 lg:px-8">
+    <div className="px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="mb-6">
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
+        <h1 className="flex items-center gap-2 page-title">
           <Shield className="h-6 w-6 text-accent-300" /> Admin
         </h1>
         <p className="mt-1 text-sm text-white/45">

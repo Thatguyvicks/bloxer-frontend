@@ -246,7 +246,7 @@ export default function GameDetailPage() {
                 <Badge>{game.ageRating === 'all' ? 'All ages' : game.ageRating}</Badge>
                 {game.moderation.status === 'flagged' && <Badge tone="warning">Under review</Badge>}
               </div>
-              <h1 className="text-3xl font-black leading-tight tracking-tight sm:text-5xl">{game.title}</h1>
+              <h1 className="text-[2rem] font-black leading-[1.05] tracking-[-0.03em] sm:text-5xl">{game.title}</h1>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/50">
                 <span className="inline-flex items-center gap-1.5">
                   <Users className="h-4 w-4 text-accent-300" /> {formatNumber(game.activePlayers)} playing
@@ -260,11 +260,11 @@ export default function GameDetailPage() {
                 </span>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="lg" onClick={() => play()} icon={<Play className="h-5 w-5 fill-white" />}>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Button size="lg" className="w-full sm:w-auto" onClick={() => play()} icon={<Play className="h-5 w-5 fill-white" />}>
                 Play
               </Button>
-              <Button size="lg" variant="secondary" onClick={() => setPrivateOpen(true)} icon={<Lock className="h-4 w-4" />}>
+              <Button size="lg" variant="secondary" className="w-full sm:w-auto" onClick={() => setPrivateOpen(true)} icon={<Lock className="h-4 w-4" />}>
                 Private server
               </Button>
             </div>
@@ -306,7 +306,7 @@ export default function GameDetailPage() {
               <h2 className="mb-3 text-lg font-semibold">Active servers</h2>
               <div className="space-y-2">
                 {game.servers.map((server) => (
-                  <div key={server.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                  <div key={server.id} className="flex items-center justify-between gap-3 rounded-md border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 text-sm font-medium">
                         {server.isPrivate ? <Lock className="h-3.5 w-3.5 text-gold" /> : <Zap className="h-3.5 w-3.5 text-success" />}
@@ -333,7 +333,7 @@ export default function GameDetailPage() {
                 {game.items.filter((item) => item.active).map((item) => {
                   const owned = Boolean((item as typeof item & { owned?: boolean }).owned);
                   return (
-                    <div key={item.id} className="flex gap-3 rounded-xl border border-white/[0.07] bg-ink-900/50 p-3">
+                    <div key={item.id} className="flex gap-3 rounded-md border border-white/[0.07] bg-ink-900/50 p-3">
                       {item.image ? (
                         <img src={assetUrl(item.image)} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />
                       ) : (
@@ -505,7 +505,7 @@ export default function GameDetailPage() {
       >
         {game.allowPrivateServers ? (
           <div className="space-y-4">
-            <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4 text-sm text-white/55">
+            <div className="rounded-md border border-white/[0.07] bg-white/[0.02] p-4 text-sm text-white/55">
               A private server is created for this game and starts immediately. Share the invite code with up to {game.maxPlayers} friends.
             </div>
             <Field label="Who can join?">

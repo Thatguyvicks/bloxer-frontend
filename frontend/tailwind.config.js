@@ -39,9 +39,9 @@ export default {
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       boxShadow: {
-        glow: '0 0 32px rgba(124, 92, 255, 0.25)',
-        card: '0 18px 40px -20px rgba(0, 0, 0, 0.85)',
-        float: '0 24px 60px -24px rgba(0, 0, 0, 0.9)',
+        glow: '0 0 28px rgba(99, 102, 241, 0.22)',
+        card: '0 14px 34px -22px rgba(0, 0, 0, 0.9)',
+        float: '0 24px 60px -24px rgba(0, 0, 0, 0.92)',
       },
       borderRadius: { xl2: '1.25rem' },
       keyframes: {

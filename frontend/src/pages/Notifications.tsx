@@ -72,10 +72,10 @@ export default function NotificationsPage() {
   if (loading && items.length === 0) return <PageLoader label="Loading notifications…" />;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-5 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-3xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Notifications</h1>
+          <h1 className="page-title">Notifications</h1>
           <p className="mt-1 text-sm text-white/45">{unread > 0 ? `${unread} unread update${unread === 1 ? '' : 's'}` : 'You are all caught up.'}</p>
         </div>
         {unread > 0 && (

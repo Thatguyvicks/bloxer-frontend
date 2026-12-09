@@ -7,6 +7,7 @@ import { normalizeKenneyScene } from '@bloxer/shared';
 import { signInstanceToken } from '../utils/jwt.js';
 import { inviteCode as makeInviteCode } from '../utils/ids.js';
 import { gameServerPool, getEnv } from '../config/env.js';
+import { createInstance as createEmbeddedInstance, removePlayer as removeEmbeddedPlayer } from '../game-servers/runtime.js';
 import type { JoinResult, ServerInfo, Role } from '@bloxer/shared';
 
 interface InternalInstance {
@@ -82,45 +83,69 @@ export async function createGameInstance(input: {
     Math.min(100, input.maxPlayers ?? game.maxPlayers ?? 20),
   );
   const invite = input.isPrivate ? makeInviteCode() : null;
-  const pool = gameServerPool();
-  const target = pool[Math.floor(Math.random() * pool.length)];
-  logJoin('instance_allocation_started', { gameId: String(game._id), target, poolSize: pool.length, region: input.region || getEnv().GAME_SERVER_REGION });
-  let response: Response;
-  try {
-    response = await fetch(`${target.replace(/\/$/, '')}/internal/instances`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-game-server-secret': getEnv().GAME_SERVER_SECRET },
-      body: JSON.stringify({
-        gameId: String(game._id),
-        gameTitle: game.title,
-        maxPlayers,
-        isPrivate: Boolean(input.isPrivate),
-        inviteCode: invite,
-        region: input.region && input.region !== 'auto' ? input.region : getEnv().GAME_SERVER_REGION,
-        scene: normalizeKenneyScene(game.scene),
-        createdBy: input.createdBy,
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-  } catch (error) {
-    logJoinError('instance_allocation_request_failed', { gameId: String(game._id), target, timeoutMs: 8000 }, error);
-    throw ApiError.unavailable(
-      'No game server is reachable. Start the game server process (npm run dev:game) or configure GAME_SERVER_POOL.',
-    );
-  }
-  if (!response.ok) {
-    let responseBody = '';
-    try { responseBody = (await response.text()).slice(0, 2000); } catch { /* body unavailable */ }
-    logJoin('instance_allocation_rejected', { gameId: String(game._id), target, status: response.status, statusText: response.statusText, responseBody });
-    throw ApiError.unavailable(`Game server refused to create an instance (${response.status})`);
-  }
+  const embedded = getEnv().GAME_SERVER_EMBEDDED;
+  const pool = embedded ? [] : gameServerPool();
+  const target = embedded ? 'embedded' : pool[Math.floor(Math.random() * pool.length)];
+  logJoin('instance_allocation_started', {
+    gameId: String(game._id),
+    target,
+    poolSize: pool.length,
+    embedded,
+    region: input.region || getEnv().GAME_SERVER_REGION,
+  });
+
+  const payload = {
+    gameId: String(game._id),
+    gameTitle: game.title,
+    maxPlayers,
+    isPrivate: Boolean(input.isPrivate),
+    inviteCode: invite,
+    region: input.region && input.region !== 'auto' ? input.region : getEnv().GAME_SERVER_REGION,
+    scene: normalizeKenneyScene(game.scene),
+    createdBy: input.createdBy,
+  };
+
   let data: InternalInstance;
-  try {
-    data = (await response.json()) as InternalInstance;
-    if (!data?.instanceId || !data?.serverUrl) throw new Error('Game server response is missing instanceId or serverUrl');
-  } catch (error) {
-    logJoinError('instance_response_invalid', { gameId: String(game._id), target, status: response.status }, error);
-    throw ApiError.unavailable('Game server returned invalid instance information');
+  if (embedded) {
+    // Single-service mode: the API process hosts the game server, so create the
+    // instance in-process instead of calling an internal HTTP endpoint.
+    try {
+      data = await createEmbeddedInstance(payload);
+    } catch (error) {
+      logJoinError('instance_allocation_embedded_failed', { gameId: String(game._id) }, error);
+      throw ApiError.unavailable('Could not start an embedded game server instance.');
+    }
+  } else {
+    if (!target) {
+      throw ApiError.unavailable('No game server is configured. Set GAME_SERVER_POOL or enable GAME_SERVER_EMBEDDED.');
+    }
+    let response: Response;
+    try {
+      response = await fetch(`${target.replace(/\/$/, '')}/internal/instances`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-game-server-secret': getEnv().GAME_SERVER_SECRET },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch (error) {
+      logJoinError('instance_allocation_request_failed', { gameId: String(game._id), target, timeoutMs: 8000 }, error);
+      throw ApiError.unavailable(
+        'No game server is reachable. Start the game server process (npm run dev:game) or configure GAME_SERVER_POOL.',
+      );
+    }
+    if (!response.ok) {
+      let responseBody = '';
+      try { responseBody = (await response.text()).slice(0, 2000); } catch { /* body unavailable */ }
+      logJoin('instance_allocation_rejected', { gameId: String(game._id), target, status: response.status, statusText: response.statusText, responseBody });
+      throw ApiError.unavailable(`Game server refused to create an instance (${response.status})`);
+    }
+    try {
+      data = (await response.json()) as InternalInstance;
+      if (!data?.instanceId || !data?.serverUrl) throw new Error('Game server response is missing instanceId or serverUrl');
+    } catch (error) {
+      logJoinError('instance_response_invalid', { gameId: String(game._id), target, status: response.status }, error);
+      throw ApiError.unavailable('Game server returned invalid instance information');
+    }
   }
   logJoin('instance_started', { gameId: String(game._id), target, instanceId: data.instanceId, serverUrl: data.serverUrl });
   let doc;
@@ -132,7 +157,7 @@ export async function createGameInstance(input: {
         gameId: game._id,
         instanceId: data.instanceId,
         gameTitle: game.title,
-        serverUrl: data.serverUrl || target,
+        serverUrl: data.serverUrl,
         region: input.region && input.region !== 'auto' ? input.region : getEnv().GAME_SERVER_REGION,
         maxPlayers: data.maxPlayers ?? maxPlayers,
         currentPlayers: data.currentPlayers ?? 0,
@@ -286,6 +311,10 @@ export async function leaveGame(input: { userId: string; instanceId: string }): 
   session.leftAt = new Date();
   session.durationSeconds = Math.max(0, Math.round((Date.now() - session.joinedAt.getTime()) / 1000));
   await session.save();
+  if (getEnv().GAME_SERVER_EMBEDDED) {
+    await removeEmbeddedPlayer(input.instanceId, input.userId).catch(() => undefined);
+    return;
+  }
   const server = await GameServer.findOne({ instanceId: input.instanceId }).select('serverUrl');
   if (server) {
     void fetch(`${server.serverUrl.replace(/\/$/, '')}/internal/instances/${input.instanceId}/leave`, {

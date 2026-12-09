@@ -78,10 +78,10 @@ export default function WalletPage() {
   const spent = wallet.transactions.filter((t) => t.amount < 0 && t.status === 'completed').reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Wallet</h1>
+          <h1 className="page-title">Wallet</h1>
           <p className="mt-1 text-sm text-white/45">Buy Blox, track spending and manage purchases.</p>
         </div>
         <Button onClick={() => setBuyOpen(true)} icon={<Plus className="h-4 w-4" />}>Add Blox</Button>
@@ -95,7 +95,7 @@ export default function WalletPage() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-[1.3fr_1fr]">
-        <div className="relative overflow-hidden rounded-2xl border border-accent/25 bg-gradient-to-br from-accent-700 via-accent-800 to-ink-900 p-6 shadow-glow">
+        <div className="relative overflow-hidden rounded-lg border border-accent/25 bg-gradient-to-br from-accent-700 via-accent-800 to-ink-900 p-6 shadow-glow">
           <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
           <div className="relative">
             <div className="flex items-center gap-2 text-sm text-white/70">

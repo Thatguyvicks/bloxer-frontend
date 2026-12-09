@@ -107,9 +107,9 @@ export default function FriendsPage() {
   if (loading) return <PageLoader label="Loading friends…" />;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-4xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="mb-5">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Friends</h1>
+        <h1 className="page-title">Friends</h1>
         <p className="mt-1 text-sm text-white/45">Connect with other players and jump into games together.</p>
       </div>
 
