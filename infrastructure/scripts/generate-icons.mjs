@@ -173,6 +173,26 @@ writeIcon(64, path.join(iconsDir, 'favicon-64.png'));
 writeIcon(1024, path.join(iconsDir, 'icon-1024.png'));
 writeSplash(1920, path.join(iconsDir, 'splash.png'));
 
+// Capacitor's Android template ships placeholder launcher artwork. Generate
+// density-specific legacy icons plus the foreground layer used by Android's
+// adaptive launcher icon, which is referenced by the app manifest.
+const androidRes = path.join(root, 'frontend/android/app/src/main/res');
+const launcherDensities = [
+  ['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi', 144], ['xxxhdpi', 192],
+];
+for (const [density, size] of launcherDensities) {
+  const dir = path.join(androidRes, `mipmap-${density}`);
+  fs.mkdirSync(dir, { recursive: true });
+  writeIcon(size, path.join(dir, 'ic_launcher.png'));
+  writeIcon(size, path.join(dir, 'ic_launcher_round.png'));
+  const foregroundSize = Math.round(size * 2.25);
+  const foreground = createCanvas(foregroundSize, foregroundSize);
+  drawLogo(foreground, foregroundSize / 2, foregroundSize / 2, foregroundSize * 0.55);
+  fs.writeFileSync(path.join(dir, 'ic_launcher_foreground.png'), encodePng(foregroundSize, foregroundSize, foreground.data));
+}
+fs.writeFileSync(path.join(androidRes, 'values/ic_launcher_background.xml'),
+  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#17112e</color>\n</resources>\n');
+
 const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0c0c14"/><rect x="10" y="16" width="17" height="17" rx="4" fill="#fff"/><rect x="30" y="16" width="17" height="17" rx="4" fill="#7c5cff"/><rect x="20" y="35" width="17" height="17" rx="4" fill="#22d3ee"/></svg>`;
 fs.writeFileSync(path.join(root, 'frontend/public/favicon.svg'), faviconSvg);
 
@@ -184,8 +204,8 @@ const manifest = {
   scope: '/',
   display: 'standalone',
   orientation: 'any',
-  background_color: '#0c0c14',
-  theme_color: '#0c0c14',
+  background_color: '#06070b',
+  theme_color: '#06070b',
   icons: [
     { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
     { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

@@ -910,8 +910,11 @@ export default function PlayerPage() {
 
       {/* Intro */}
       {showIntro && scene && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-lg border border-white/10 bg-ink-900 p-5 shadow-float">
+        <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-black/75 p-3 backdrop-blur-sm sm:p-4">
+          <div
+            className="my-auto flex w-full max-w-lg flex-col overflow-hidden rounded-lg border border-white/10 bg-ink-900 p-4 shadow-float sm:p-5"
+            style={{ maxHeight: 'calc(100dvh - var(--safe-top) - var(--safe-bottom) - 1.5rem)' }}
+          >
             <div className="mb-1 flex items-center gap-2">
               <Badge tone="accent">{genreDef.label}</Badge>
               <span className="text-xs text-white/40">{game?.title}</span>
@@ -922,7 +925,7 @@ export default function PlayerPage() {
               <span className="flex items-center gap-1.5 font-semibold text-accent-200"><Target className="h-4 w-4" /> {objectiveLabel}</span>
               <span className="mt-0.5 block text-xs text-white/50">Target: {target}{genre === 'racing' ? ` · ${laps} laps` : ''}</span>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+            <div className="mt-3 grid min-h-0 grid-cols-2 gap-3 overflow-y-auto text-xs">
               <div>
                 <p className="mb-1 font-semibold uppercase tracking-wide text-white/35">Desktop</p>
                 <ul className="space-y-0.5 text-white/65">{genreDef.desktop.map((line) => <li key={line}>{line}</li>)}</ul>
@@ -932,7 +935,7 @@ export default function PlayerPage() {
                 <ul className="space-y-0.5 text-white/65">{genreDef.mobile.map((line) => <li key={line}>{line}</li>)}</ul>
               </div>
             </div>
-            <div className="mt-4 flex gap-2">
+            <div className="mt-3 flex shrink-0 gap-2 border-t border-white/[0.07] pt-3">
               <Button className="flex-1" onClick={startGame} icon={<Play className="h-4 w-4" />}>Play</Button>
               <Button variant="secondary" onClick={() => void leaveAndExit()} icon={<ArrowLeft className="h-4 w-4" />}>Back</Button>
             </div>
