@@ -203,11 +203,13 @@ export const settingsSchema = z.object({
 
 export const googleAuthSchema = z.object({
   credential: z.string().min(20).max(5000),
+  referralCode: z.string().max(40).optional(),
 });
 
 export const googleCodeSchema = z.object({
   code: z.string().min(4).max(2000),
   redirectUri: z.string().url().optional(),
+  referralCode: z.string().max(40).optional(),
 });
 
 export const exchangeSchema = z.object({ code: z.string().min(10).max(500) });

@@ -24,7 +24,7 @@ import { toast } from '../store/ui';
 import { assetUrl, platform } from '../lib/session';
 import { KENNEY_ASSETS } from '@bloxer/shared';
 import { Avatar, Badge, Button, Card, Progress } from '../components/ui';
-import { THEME_META, THEME_NAMES, useThemeStore, type ThemeChoice } from '../store/theme';
+import { THEME_META, THEME_NAMES, useThemeStore } from '../store/theme';
 import { getGraphicsPreference, getGraphicsProfile, setGraphicsPreference, type GraphicsQuality } from '../lib/graphics';
 import { useControlStore } from '../store/controls';
 
@@ -39,7 +39,6 @@ export default function SettingsPage() {
   const navigate = useNavigate();
   const manifest = useResourcesStore((state) => state.manifest);
   const selectedTheme = useThemeStore((state) => state.selectedTheme);
-  const accentColor = useThemeStore((state) => state.accentColor);
   const setTheme = useThemeStore((state) => state.setPreferences);
   const resetTheme = useThemeStore((state) => state.reset);
   const installedPacks = useResourcesStore((state) => state.installedPacks);
@@ -96,26 +95,15 @@ export default function SettingsPage() {
             <div><h2 className="text-sm font-semibold uppercase tracking-wide text-white/55">Appearance</h2><p className="mt-1 text-xs text-white/40">Choose a theme. Changes apply immediately and sync to your account.</p></div>
             <Button size="sm" variant="secondary" onClick={resetTheme}>Reset</Button>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-            <button onClick={() => setTheme({ selectedTheme: 'system', accentColor })} className={`rounded-md border p-2.5 text-left transition ${selectedTheme === 'system' ? 'border-accent ring-1 ring-accent/30' : 'border-white/10 hover:border-white/25'}`}>
-              <div className="mb-2 flex h-12 items-center justify-center rounded-lg border border-white/10 bg-gradient-to-r from-ink-950 to-white text-xs font-semibold text-accent">Aa</div><div className="text-sm font-medium">System Default</div><div className="text-[11px] text-white/40">Follow device appearance</div>
-            </button>
+          <div className="grid grid-cols-2 gap-2">
             {THEME_NAMES.map((theme) => {
               const meta = THEME_META[theme];
-              return <button key={theme} onClick={() => setTheme({ selectedTheme: theme as ThemeChoice, accentColor })} aria-pressed={selectedTheme === theme} className={`rounded-md border p-2.5 text-left transition ${selectedTheme === theme ? 'border-accent ring-1 ring-accent/30' : 'border-white/10 hover:border-white/25'}`}>
+              return <button key={theme} onClick={() => setTheme({ selectedTheme: theme, accentColor: null })} aria-pressed={selectedTheme === theme} className={`rounded-md border p-2.5 text-left transition ${selectedTheme === theme ? 'border-accent ring-1 ring-accent/30' : 'border-white/10 hover:border-white/25'}`}>
                 <div className="mb-2 flex h-12 items-end gap-1 rounded-lg border p-2" style={{ backgroundColor: meta.bg, borderColor: `${meta.accent}66` }}>
-                  <span className="h-5 w-1/2 rounded" style={{ backgroundColor: meta.surface }} /><span className="ml-auto h-3 w-4 rounded" style={{ backgroundColor: accentColor ?? meta.accent }} /><span className="ml-1 text-xs font-semibold" style={{ color: meta.text }}>Aa</span>
+                  <span className="h-5 w-1/2 rounded" style={{ backgroundColor: meta.surface }} /><span className="ml-auto h-3 w-4 rounded" style={{ backgroundColor: meta.accent }} /><span className="ml-1 text-xs font-semibold" style={{ color: meta.text }}>Aa</span>
                 </div><div className="text-sm font-medium">{meta.label}</div><div className="text-[11px] text-white/40">Bloxer interface theme</div>
               </button>;
             })}
-          </div>
-          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-white/[0.06] pt-4">
-            <div><div className="text-sm font-medium">Accent shade</div><div className="text-xs text-white/40">Bloxer is monochrome. Pick a white-to-black accent shade.</div></div>
-            <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-              {['#ffffff', '#e5e5e5', '#a3a3a3', '#737373', '#404040', '#000000'].map((color) => <button key={color} aria-label={`Use accent ${color}`} onClick={() => setTheme({ selectedTheme, accentColor: color })} className={`h-7 w-7 rounded-full border-2 ${accentColor === color ? 'border-white ring-2 ring-accent/50' : 'border-white/20'}`} style={{ backgroundColor: color }} />)}
-              <label className="flex h-8 items-center gap-2 rounded-lg border border-white/10 px-2 text-xs text-white/55">Custom<input aria-label="Custom accent color" type="color" value={accentColor ?? THEME_META[selectedTheme === 'system' ? 'midnight' : selectedTheme].accent} onChange={(event) => setTheme({ selectedTheme, accentColor: event.target.value })} className="h-6 w-7 cursor-pointer border-0 bg-transparent p-0" /></label>
-              {accentColor && <button onClick={() => setTheme({ selectedTheme, accentColor: null })} className="text-xs text-white/45 hover:text-white">Theme accent</button>}
-            </div>
           </div>
         </Card>
 

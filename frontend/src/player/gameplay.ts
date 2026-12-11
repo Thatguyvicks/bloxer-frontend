@@ -107,7 +107,7 @@ export const GENRES: Record<GameGenre, GenreDefinition> = {
   horror: {
     id: 'horror',
     label: 'Horror',
-    defaultCamera: 'first',
+    defaultCamera: 'third',
     layout: 'adventure',
     summary: 'Recover the lost keys, avoid the dwellers and escape the dungeon.',
     desktop: ['WASD move', 'Mouse look', 'E interact', 'F attack', 'Shift sprint'],

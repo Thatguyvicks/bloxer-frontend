@@ -34,6 +34,8 @@ const schema = z.object({
   PAYSTACK_SECRET_KEY: z.string().optional().default(''),
   PAYSTACK_PUBLIC_KEY: z.string().optional().default(''),
   PAYSTACK_WEBHOOK_SECRET: z.string().optional().default(''),
+  // Optional direct Google Pay merchant ID. Paystack checkout uses its dashboard channel toggle instead.
+  GOOGLE_PAY_MERCHANT_ID: z.string().optional().default(''),
 
   // Gemini is used only by backend services. Never mirror this value into VITE_* variables.
   GEMINI_API_KEY: z.string().optional().default(''),

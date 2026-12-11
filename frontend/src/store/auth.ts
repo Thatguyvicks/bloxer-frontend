@@ -15,7 +15,7 @@ interface AuthState {
   loading: boolean;
   error: string | null;
   bootstrap: () => Promise<void>;
-  loginWithGoogle: (credential: string) => Promise<void>;
+  loginWithGoogle: (credential: string, referralCode?: string) => Promise<void>;
   loginWithCode: (code: string) => Promise<void>;
   logout: () => Promise<void>;
   patchUser: (patch: Partial<SessionUser>) => void;
@@ -51,10 +51,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  loginWithGoogle: async (credential) => {
+  loginWithGoogle: async (credential, referralCode) => {
     set({ loading: true, error: null });
     try {
-      const data = await googleLogin(credential);
+      const data = await googleLogin(credential, referralCode);
       set({ user: data.user, loading: false, error: null });
     } catch (err) {
       set({

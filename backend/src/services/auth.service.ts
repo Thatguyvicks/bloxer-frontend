@@ -1,6 +1,7 @@
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { User, type UserDocument } from '../models/User.js';
+import { recordPromoReferral } from './promo.service.js';
 import { getEnv, googleConfigured, adminEmails } from '../config/env.js';
 import { ApiError } from '../utils/http.js';
 import { hashToken, sanitizeUsername } from '../utils/ids.js';
@@ -76,7 +77,7 @@ async function uniqueUsername(base: string): Promise<string> {
   return candidate;
 }
 
-export async function findOrCreateGoogleUser(payload: TokenPayload): Promise<UserDocument> {
+export async function findOrCreateGoogleUser(payload: TokenPayload, referralCode?: string): Promise<UserDocument> {
   const email = payload.email!.toLowerCase();
   const googleId = payload.sub!;
   let user = await User.findOne({ googleId });
@@ -104,6 +105,11 @@ export async function findOrCreateGoogleUser(payload: TokenPayload): Promise<Use
       role: isAdmin ? 'administrator' : 'player',
       onboarded: false,
     });
+    try {
+      await recordPromoReferral(referralCode, String(user._id));
+    } catch (error) {
+      console.warn('[bloxer] Could not apply signup promo referral:', error instanceof Error ? error.message : error);
+    }
   }
   if (user.status !== 'active') {
     throw ApiError.forbidden(

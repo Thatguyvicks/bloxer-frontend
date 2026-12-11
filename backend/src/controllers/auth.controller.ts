@@ -81,17 +81,17 @@ function sendAuth(
 }
 
 export const googleLogin = asyncHandler(async (req, res) => {
-  const { credential } = req.body as { credential: string };
+  const { credential, referralCode } = req.body as { credential: string; referralCode?: string };
   const payload = await verifyGoogleIdToken(credential);
-  const user = await findOrCreateGoogleUser(payload);
+  const user = await findOrCreateGoogleUser(payload, referralCode);
   const session = await issueAuthSession(user, { userAgent: req.headers['user-agent'], ip: req.ip });
   sendAuth(req, res, session);
 });
 
 export const googleCodeLogin = asyncHandler(async (req, res) => {
-  const { code, redirectUri } = req.body as { code: string; redirectUri?: string };
+  const { code, redirectUri, referralCode } = req.body as { code: string; redirectUri?: string; referralCode?: string };
   const payload = await exchangeGoogleCode(code, redirectUri);
-  const user = await findOrCreateGoogleUser(payload);
+  const user = await findOrCreateGoogleUser(payload, referralCode);
   const session = await issueAuthSession(user, { userAgent: req.headers['user-agent'], ip: req.ip });
   sendAuth(req, res, session);
 });

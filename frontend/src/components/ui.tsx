@@ -243,9 +243,12 @@ export function Spinner({ className }: { className?: string }) {
 
 export function PageLoader({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 text-white/50">
-      <Spinner className="h-7 w-7" />
-      <span className="text-sm">{label}</span>
+    <div className="mx-auto w-full max-w-7xl animate-pulse px-4 py-6 sm:px-6 lg:px-8" aria-label={label} role="status">
+      <div className="mb-6 space-y-2"><Skeleton className="h-7 w-48" /><Skeleton className="h-4 w-72 max-w-full" /></div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }, (_, index) => <Card key={index} className="space-y-3 p-4"><Skeleton className="h-28 rounded-lg" /><Skeleton className="h-4 w-3/5" /><Skeleton className="h-3 w-2/5" /></Card>)}
+      </div>
+      <span className="sr-only">{label}</span>
     </div>
   );
 }

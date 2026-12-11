@@ -5,6 +5,8 @@ import {
   Ban,
   CheckCircle2,
   Coins,
+  Copy,
+  Gift,
   Gamepad2,
   Gauge,
   RotateCcw,
@@ -29,6 +31,10 @@ import type {
 import {
   adminGameAction,
   adminUserAction,
+  grantAdminUserCoins,
+  createAdminPromo,
+  fetchAdminPromos,
+  type AdminPromo,
   approvePayout,
   fetchActiveServers,
   fetchAdminGames,
@@ -62,7 +68,7 @@ import {
   Toggle,
 } from '../components/ui';
 
-type Tab = 'overview' | 'users' | 'games' | 'reports' | 'payouts' | 'servers' | 'settings' | 'ai';
+type Tab = 'overview' | 'users' | 'games' | 'reports' | 'payouts' | 'servers' | 'settings' | 'ai' | 'promos';
 
 interface ConfirmState {
   title: string;
@@ -71,6 +77,7 @@ interface ConfirmState {
   tone?: 'danger' | 'primary';
   withNote?: boolean;
   noteLabel?: string;
+  amountInput?: boolean;
   onConfirm: (note: string) => Promise<void>;
 }
 
@@ -96,6 +103,12 @@ export default function AdminPage() {
 
   const [payouts, setPayouts] = useState<AdminPayout[]>([]);
   const [servers, setServers] = useState<AdminServer[]>([]);
+  const [promos, setPromos] = useState<AdminPromo[]>([]);
+  const [promoTitle, setPromoTitle] = useState('');
+  const [promoDescription, setPromoDescription] = useState('');
+  const [promoGoal, setPromoGoal] = useState(3);
+  const [promoReward, setPromoReward] = useState(100);
+  const [promoBusy, setPromoBusy] = useState(false);
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
@@ -183,6 +196,11 @@ export default function AdminPage() {
   }, [tab]);
 
   useEffect(() => {
+    if (tab !== 'promos') return;
+    fetchAdminPromos().then((data) => setPromos(data.items)).catch((err: Error) => toast.error('Could not load promotions', err.message));
+  }, [tab]);
+
+  useEffect(() => {
     if (tab === 'settings') loadSettings();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
@@ -232,6 +250,25 @@ export default function AdminPage() {
     } catch (err) {
       toast.error('Could not update role', err instanceof Error ? err.message : undefined);
     }
+  };
+
+  const grantCoins = (target: AdminUser) => {
+    setConfirmNote('');
+    setConfirm({
+      title: `Add Blox to ${target.displayName}`,
+      message: 'Grant a wallet balance adjustment. This is recorded in the audit log.',
+      confirmLabel: 'Add Blox',
+      withNote: true,
+      amountInput: true,
+      noteLabel: 'Amount of Blox',
+      onConfirm: async (value) => {
+        const amount = Number(value);
+        if (!Number.isSafeInteger(amount) || amount < 1) throw new Error('Enter a positive whole number of Blox.');
+        await grantAdminUserCoins(target.id, amount, 'Admin wallet grant');
+        toast.success(`${formatNumber(amount)} Blox added`, target.displayName);
+        loadUsers();
+      },
+    });
   };
 
   const gameAction = async (target: AdminGame, action: 'unpublish' | 'remove' | 'restore' | 'feature' | 'unfeature') => {
@@ -316,6 +353,20 @@ export default function AdminPage() {
     }
   };
 
+  const sendPromo = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setPromoBusy(true);
+    try {
+      const result = await createAdminPromo({ title: promoTitle.trim(), description: promoDescription.trim(), goal: promoGoal, rewardBlox: promoReward });
+      const data = await fetchAdminPromos();
+      setPromos(data.items);
+      setPromoTitle(''); setPromoDescription('');
+      toast.success('Promotion sent', `${formatNumber(result.linksGenerated)} personal invite links generated.`);
+    } catch (err) {
+      toast.error('Could not send promotion', err instanceof Error ? err.message : undefined);
+    } finally { setPromoBusy(false); }
+  };
+
   const tabs: Array<{ id: Tab; label: string }> = [
     ...(isAdmin ? [{ id: 'overview' as Tab, label: 'Overview' }] : []),
     { id: 'users', label: 'Users' },
@@ -325,6 +376,7 @@ export default function AdminPage() {
     { id: 'servers', label: 'Servers' },
     ...(isAdmin ? [{ id: 'settings' as Tab, label: 'Settings' }] : []),
     ...(isAdmin ? [{ id: 'ai' as Tab, label: 'AI & Tokens' }] : []),
+    ...(isAdmin ? [{ id: 'promos' as Tab, label: 'Events' }] : []),
   ];
 
   if (loading) return <PageLoader label="Loading admin dashboard…" />;
@@ -442,6 +494,7 @@ export default function AdminPage() {
                       <td className="px-4 py-2.5 text-xs text-white/40">{timeAgo(item.createdAt)}</td>
                       <td className="px-4 py-2.5">
                         <div className="flex justify-end gap-1">
+                          <Button size="sm" variant="ghost" onClick={() => grantCoins(item)} title="Add Blox" aria-label={`Add Blox to ${item.displayName}`}><Coins className="h-3.5 w-3.5 text-gold" /></Button>
                           {item.status === 'active' ? (
                             <>
                               <Button size="sm" variant="ghost" onClick={() => void userAction(item, 'suspend')} title="Suspend"><Ban className="h-3.5 w-3.5" /></Button>
@@ -707,6 +760,47 @@ export default function AdminPage() {
             </Card>
           </div>
         )}
+        {tab === 'promos' && (
+          <div className="grid items-start gap-4 lg:grid-cols-[340px_1fr]">
+            <Card>
+              <h2 className="flex items-center gap-2 font-semibold"><Gift className="h-4 w-4" /> Create invite event</h2>
+              <p className="mt-1 text-xs text-white/45">Each current user gets a unique link as soon as the event is sent. Rewards are credited when their referral goal is met.</p>
+              <form onSubmit={(event) => void sendPromo(event)} className="mt-4 space-y-3">
+                <Field label="Event name"><Input required minLength={3} maxLength={80} value={promoTitle} onChange={(event) => setPromoTitle(event.target.value)} /></Field>
+                <Field label="Task details"><Textarea maxLength={300} value={promoDescription} onChange={(event) => setPromoDescription(event.target.value)} placeholder="Invite friends to join Bloxer" /></Field>
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label="Successful invites"><Input required type="number" min={1} max={1000} value={promoGoal} onChange={(event) => setPromoGoal(Number(event.target.value))} /></Field>
+                  <Field label="Reward (Blox)"><Input required type="number" min={1} max={1000000} value={promoReward} onChange={(event) => setPromoReward(Number(event.target.value))} /></Field>
+                </div>
+                <Button type="submit" loading={promoBusy} icon={<Gift className="h-4 w-4" />}>Send promo & create links</Button>
+              </form>
+            </Card>
+            <div className="space-y-3">
+              {promos.map((promo) => (
+                <Card key={promo.id}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div><h3 className="font-semibold">{promo.title}</h3><p className="mt-1 text-xs text-white/45">{promo.description || 'Invite friends to join Bloxer'} · {promo.goal} invites · {formatNumber(promo.rewardBlox)} Blox reward</p></div>
+                    <Badge tone={promo.active ? 'success' : 'neutral'}>{promo.active ? 'Active' : 'Ended'}</Badge>
+                  </div>
+                  <details className="mt-3 border-t border-white/10 pt-3">
+                    <summary className="cursor-pointer text-xs font-medium text-white/65">Personal invite links ({promo.invites.length})</summary>
+                    <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
+                      {promo.invites.map((invite) => (
+                        <div key={invite.link} className="flex items-center gap-2 rounded-lg bg-white/[0.03] px-2.5 py-2 text-xs">
+                          <span className="min-w-0 flex-1 truncate">{invite.displayName} (@{invite.username})</span>
+                          <span className="shrink-0 text-white/45">{invite.progress}/{promo.goal}</span>
+                          {invite.rewarded && <Badge tone="success">Paid</Badge>}
+                          <button className="rounded-md p-1.5 text-white/50 hover:bg-white/10 hover:text-white" title="Copy invite link" aria-label={`Copy invite link for ${invite.username}`} onClick={() => void navigator.clipboard.writeText(invite.link).then(() => toast.success('Invite link copied')).catch(() => toast.error('Could not copy invite link'))}><Copy className="h-3.5 w-3.5" /></button>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                </Card>
+              ))}
+              {promos.length === 0 && <EmptyState icon={<Gift className="h-6 w-6" />} title="No events yet" description="Create an invite event to send each user a unique referral link." />}
+            </div>
+          </div>
+        )}
       </div>
 
       <Modal
@@ -725,7 +819,9 @@ export default function AdminPage() {
       >
         {confirm?.withNote && (
           <Field label={confirm.noteLabel ?? 'Note'}>
-            <Textarea value={confirmNote} onChange={(event) => setConfirmNote(event.target.value.slice(0, 500))} placeholder="Optional context for the audit log…" />
+            {confirm.amountInput
+              ? <Input type="number" min={1} step={1} value={confirmNote} onChange={(event) => setConfirmNote(event.target.value)} placeholder="Enter whole Blox amount" />
+              : <Textarea value={confirmNote} onChange={(event) => setConfirmNote(event.target.value.slice(0, 500))} placeholder="Optional context for the audit log…" />}
           </Field>
         )}
       </Modal>

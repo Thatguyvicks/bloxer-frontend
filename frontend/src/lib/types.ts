@@ -108,6 +108,7 @@ export interface WalletTransaction {
 export interface WalletOverview {
   balance: number;
   currencyName: string;
+  paymentsEnabled: boolean;
   packages: Array<{ id: string; name: string; currencyAmount: number; priceNgn: number; bonus?: number; popular?: boolean }>;
   transactions: WalletTransaction[];
   pendingPayments: Array<{ reference: string; amountNgn: number; currencyAmount: number; status: string; createdAt: string }>;
@@ -129,6 +130,7 @@ export interface Friend {
   displayName: string;
   avatar?: string;
   online: boolean;
+  gameTitle?: string;
   lastSeenAt?: string;
 }
 

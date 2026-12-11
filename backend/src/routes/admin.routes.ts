@@ -23,6 +23,12 @@ router.put('/ai/packages/:packageId', requireAdmin, writeLimiter, validate(z.obj
 router.post('/ai/users/:id/grant', requireAdmin, writeLimiter, validate(z.object({ amount: z.number().int().min(1).max(1000000), note: z.string().trim().min(3).max(300) })), admin.grantAITokens);
 router.get('/users', requireAdmin, admin.listUsers);
 router.patch('/users/:id', requireAdmin, writeLimiter, validate(adminUserActionSchema), admin.userAction);
+router.post('/users/:id/coins', requireAdmin, writeLimiter, validate(z.object({ amount: z.number().int().min(1).max(1000000), note: z.string().trim().min(3).max(300) })), admin.grantUserCoins);
+router.get('/promos', requireAdmin, admin.listPromos);
+router.post('/promos', requireAdmin, writeLimiter, validate(z.object({
+  title: z.string().trim().min(3).max(80), description: z.string().trim().max(300).optional(),
+  goal: z.number().int().min(1).max(1000), rewardBlox: z.number().int().min(1).max(1000000),
+})), admin.createPromo);
 
 router.get('/games', admin.listGames);
 router.patch('/games/:id', writeLimiter, admin.gameAction);

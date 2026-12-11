@@ -458,6 +458,25 @@ export function adminUserAction(id: string, body: { action: string; role?: strin
   return api(`/admin/users/${id}`, { method: 'PATCH', body });
 }
 
+export function grantAdminUserCoins(id: string, amount: number, note: string): Promise<{ ok: boolean; balance: number }> {
+  return api(`/admin/users/${id}/coins`, { method: 'POST', body: { amount, note } });
+}
+
+export interface AdminPromo {
+  id: string;
+  title: string;
+  description: string;
+  goal: number;
+  rewardBlox: number;
+  active: boolean;
+  createdAt: string;
+  invites: Array<{ username: string; displayName: string; progress: number; rewarded: boolean; link: string }>;
+}
+export function fetchAdminPromos(): Promise<{ items: AdminPromo[] }> { return api('/admin/promos'); }
+export function createAdminPromo(body: { title: string; description: string; goal: number; rewardBlox: number }): Promise<{ ok: boolean; id: string; linksGenerated: number }> {
+  return api('/admin/promos', { method: 'POST', body });
+}
+
 export function fetchAdminGames(params: { page?: number; status?: string; q?: string } = {}): Promise<{
   items: AdminGame[];
   total: number;

@@ -5,30 +5,28 @@ import { useEffect } from 'react';
  * Bloxer's identity is monochrome: black, white and shades of grey. Themes
  * only change contrast, never hue, so the platform keeps one clear look.
  */
-export const THEME_NAMES = ['midnight', 'graphite', 'light', 'amoled'] as const;
+export const THEME_NAMES = ['light', 'midnight'] as const;
 export type BuiltInTheme = (typeof THEME_NAMES)[number];
 export type ThemeChoice = BuiltInTheme | 'system';
 export interface ThemePreferences { selectedTheme: ThemeChoice; accentColor: string | null }
 
 export const THEME_META: Record<BuiltInTheme, { label: string; accent: string; bg: string; surface: string; text: string }> = {
   midnight: { label: 'Dark', accent: '#ffffff', bg: '#0a0a0a', surface: '#151515', text: '#f6f6f6' },
-  graphite: { label: 'Graphite', accent: '#d4d4d4', bg: '#101010', surface: '#1c1c1c', text: '#ededed' },
-  light: { label: 'Light', accent: '#000000', bg: '#f4f4f4', surface: '#ffffff', text: '#0b0b0b' },
-  amoled: { label: 'Black', accent: '#ffffff', bg: '#000000', surface: '#070707', text: '#ffffff' },
+  light: { label: 'Light', accent: '#000000', bg: '#ffffff', surface: '#ffffff', text: '#0b0b0b' },
 };
 
 /** Themes shipped by earlier versions; mapped to the nearest monochrome twin. */
 const LEGACY_THEMES: Record<string, BuiltInTheme> = {
   midnight: 'midnight',
-  graphite: 'graphite',
+  graphite: 'midnight',
   cobalt: 'midnight',
   light: 'light',
-  amoled: 'amoled',
+  amoled: 'midnight',
   ocean: 'midnight',
   'purple-haze': 'midnight',
   emerald: 'midnight',
-  sunset: 'graphite',
-  rose: 'graphite',
+  sunset: 'midnight',
+  rose: 'midnight',
 };
 
 const STORAGE_KEY = 'bloxer-theme-preferences';
@@ -39,13 +37,10 @@ function loadLocal(): ThemePreferences {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<ThemePreferences> | null;
     if (!data) return DEFAULTS;
     if (data.selectedTheme === 'system') {
-      return { selectedTheme: 'system', accentColor: null };
+      return { selectedTheme: 'midnight', accentColor: null };
     }
     const mapped = data.selectedTheme ? LEGACY_THEMES[data.selectedTheme] : undefined;
-    return {
-      selectedTheme: mapped ?? DEFAULTS.selectedTheme,
-      accentColor: typeof data.accentColor === 'string' && /^#[0-9a-f]{6}$/i.test(data.accentColor) ? data.accentColor : null,
-    };
+    return { selectedTheme: mapped ?? DEFAULTS.selectedTheme, accentColor: null };
   } catch { return DEFAULTS; }
 }
 
@@ -97,14 +92,12 @@ function shades(accent: string, lightSurface = false) {
 }
 
 export function applyTheme(preferences: ThemePreferences) {
-  const choice: BuiltInTheme = preferences.selectedTheme === 'system'
-    ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'midnight')
-    : preferences.selectedTheme;
+  const choice: BuiltInTheme = preferences.selectedTheme === 'light' ? 'light' : 'midnight';
   const meta = THEME_META[choice] ?? THEME_META.midnight;
   const root = document.documentElement;
   root.dataset.theme = choice;
   root.style.colorScheme = choice === 'light' ? 'light' : 'dark';
-  const bg = rgb(meta.bg); const surface = rgb(meta.surface); const accent = preferences.accentColor ?? meta.accent;
+  const bg = rgb(meta.bg); const surface = rgb(meta.surface); const accent = meta.accent;
   root.style.setProperty('--app-text', rgb(meta.text));
   root.style.setProperty('--accent-contrast', useDarkText(accent) ? '#101010' : '#ffffff');
   const palettes: Record<string, string> = {
@@ -125,11 +118,6 @@ export function useThemeApplier() {
   useEffect(() => {
     const preferences = { selectedTheme, accentColor };
     applyTheme(preferences);
-    if (selectedTheme !== 'system') return;
-    const media = window.matchMedia('(prefers-color-scheme: light)');
-    const change = () => applyTheme(preferences);
-    media.addEventListener?.('change', change);
-    return () => media.removeEventListener?.('change', change);
   }, [selectedTheme, accentColor]);
 }
 

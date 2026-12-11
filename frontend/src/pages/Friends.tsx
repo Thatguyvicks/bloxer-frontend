@@ -131,11 +131,11 @@ export default function FriendsPage() {
               <Card key={friend.id} className="flex items-center gap-3 p-3.5">
                 <div className="relative">
                   <Avatar src={friend.avatar} name={friend.displayName} size={44} />
-                  <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-ink-850 ${friend.online ? 'bg-success' : 'bg-white/25'}`} />
+                  <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-ink-850 ${friend.gameTitle ? 'bg-accent' : friend.online ? 'bg-success' : 'bg-white/25'}`} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <Link to={`/profile/${friend.username}`} className="truncate text-sm font-semibold hover:text-accent-300">{friend.displayName}</Link>
-                  <div className="text-xs text-white/40">{friend.online ? 'Online now' : friend.lastSeenAt ? `Seen ${timeAgo(friend.lastSeenAt)}` : 'Offline'}</div>
+                  <div className="truncate text-xs text-white/45">{friend.gameTitle ? `In game · ${friend.gameTitle}` : friend.online ? 'Online' : friend.lastSeenAt ? `Seen ${timeAgo(friend.lastSeenAt)}` : 'Offline'}</div>
                 </div>
                 <Button size="sm" variant="secondary" onClick={() => void invite(friend)} icon={<Gamepad2 className="h-4 w-4" />}>
                   Invite

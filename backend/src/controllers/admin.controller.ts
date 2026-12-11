@@ -6,13 +6,15 @@ import { Payment, PayoutRequest, CreatorEarning } from '../models/Economy.js';
 import { Report, PlatformSettings, getSettings, AuditLog, Notification } from '../models/Social.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
 import { escapeRegex } from '../utils/ids.js';
-import { approvePayout, rejectPayout, getAdminPaymentOverview } from '../services/wallet.service.js';
+import { approvePayout, rejectPayout, getAdminPaymentOverview, creditWallet } from '../services/wallet.service.js';
 import { audit } from '../utils/audit.js';
 import { createNotification } from '../services/notifications.service.js';
 import { slugify } from '../utils/ids.js';
 import { AIGeneration } from '../models/AIGeneration.js';
 import { AITokenPackage, AITokenPayment, AITokenPricing, AITokenTransaction, AITokenWallet } from '../models/AIToken.js';
 import { ensureAIEconomyConfig, getAITokenOverview } from '../services/aiToken.service.js';
+import { createInvitePromo, listInvitePromos } from '../services/promo.service.js';
+import { getEnv } from '../config/env.js';
 
 export const overview = asyncHandler(async (_req, res) => {
   const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -183,6 +185,31 @@ export const userAction = asyncHandler(async (req, res) => {
   await user.save();
   await audit(req, `admin.user.${action}`, 'User', String(user._id), { role, reason });
   res.json({ ok: true, status: user.status, role: user.role });
+});
+
+export const grantUserCoins = asyncHandler(async (req, res) => {
+  const { amount, note } = req.body as { amount: number; note: string };
+  const target = await User.findById(req.params.id).select('_id username');
+  if (!target) throw ApiError.notFound('User not found');
+  const result = await creditWallet({
+    userId: String(target._id), amount, type: 'adjustment',
+    reference: `admin-grant:${String(req.user!._id)}:${String(target._id)}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
+    description: `Admin coin grant: ${note}`,
+    metadata: { actorId: String(req.user!._id), note },
+  });
+  await audit(req, 'admin.user.coins_grant', 'User', String(target._id), { amount, note });
+  res.json({ ok: true, balance: result.balance });
+});
+
+export const listPromos = asyncHandler(async (_req, res) => {
+  res.json({ items: await listInvitePromos(getEnv().CLIENT_URL) });
+});
+
+export const createPromo = asyncHandler(async (req, res) => {
+  const { title, description, goal, rewardBlox } = req.body as { title: string; description?: string; goal: number; rewardBlox: number };
+  const result = await createInvitePromo({ title, description, goal, rewardBlox, createdBy: String(req.user!._id) });
+  await audit(req, 'admin.promo.create', 'PromoEvent', String(result.event._id), { title, goal, rewardBlox, linksGenerated: result.linksGenerated });
+  res.status(201).json({ ok: true, id: String(result.event._id), linksGenerated: result.linksGenerated });
 });
 
 export const listGames = asyncHandler(async (req, res) => {

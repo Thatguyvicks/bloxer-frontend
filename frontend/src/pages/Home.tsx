@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { ArrowRight, Compass, Flame, Gamepad2, Sparkles, TrendingUp, Users, Zap } from 'lucide-react';
+import { ArrowRight, Compass, Flame, Gamepad2, TrendingUp, Users } from 'lucide-react';
 import type { GameCardDTO } from '@bloxer/shared';
 import { fetchGames, fetchHome, fetchRecentlyPlayed } from '../lib/endpoints';
 import type { HomeFeed } from '../lib/types';
 import { formatNumber } from '../lib/format';
 import { useAuthStore } from '../store/auth';
 import { gameThumbnail, generatedThumbnail } from '../lib/thumbnail';
-import { GameCard, GameRow } from '../components/GameCard';
-import { Badge, Button, Card, EmptyState, GameCardSkeleton, SectionHeading } from '../components/ui';
+import { GameRow } from '../components/GameCard';
+import { Button, Card, EmptyState, GameCardSkeleton, SectionHeading } from '../components/ui';
 
 export default function HomePage() {
   const user = useAuthStore((state) => state.user);
@@ -36,76 +35,9 @@ export default function HomePage() {
     };
   }, []);
 
-  const hero = feed?.featured?.[0] ?? feed?.popular?.[0] ?? null;
-  const heroImage = hero ? gameThumbnail(hero.thumbnail, hero.title, hero.category) : '';
-
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      {/* Hero */}
-      <section className="mb-8">
-        {hero ? (
-          <div className="relative overflow-hidden rounded-xl border border-white/[0.07] bg-ink-850">
-            <div className="absolute inset-0">
-              {heroImage ? (
-                <img src={heroImage} alt="" className="h-full w-full object-cover opacity-40" />
-              ) : (
-                <div className="h-full w-full bg-gradient-to-br from-accent-800 via-ink-850 to-ink-900" />
-              )}
-              <div className="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/80 to-transparent" />
-            </div>
-            <div className="relative max-w-2xl px-4 py-7 sm:px-10 sm:py-14 lg:py-16">
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <Badge tone="accent">
-                  <Sparkles className="h-3 w-3" /> Featured
-                </Badge>
-                <Badge>{hero.category}</Badge>
-                {hero.featured && <Badge tone="warning">Editor's pick</Badge>}
-              </div>
-              <motion.h1
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="text-[1.9rem] font-black leading-[1.05] tracking-[-0.03em] sm:text-5xl"
-              >
-                {hero.title}
-              </motion.h1>
-              <p className="mt-3 line-clamp-2 max-w-xl text-sm leading-relaxed text-white/60 sm:text-base">{hero.description}</p>
-              <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-white/50">
-                <span className="inline-flex items-center gap-1.5">
-                  <Users className="h-4 w-4 text-accent-300" /> {formatNumber(hero.activePlayers)} playing now
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Gamepad2 className="h-4 w-4 text-aqua" /> {formatNumber(hero.totalVisits)} visits
-                </span>
-                <span>by {hero.creator.displayName}</span>
-              </div>
-              <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
-                <Link to={`/play/${hero.slug}`} className="sm:w-auto">
-                  <Button size="lg" className="w-full sm:w-auto" icon={<Zap className="h-4 w-4" />}>
-                    Play now
-                  </Button>
-                </Link>
-                <Link to={`/game/${hero.slug}`} className="sm:w-auto">
-                  <Button size="lg" className="w-full sm:w-auto" variant="secondary">
-                    View details
-                  </Button>
-                </Link>
-              </div>
-            </div>
-          </div>
-        ) : loading ? (
-          <div className="skeleton h-60 rounded-xl sm:h-80" />
-        ) : (
-          <Card className="p-10 text-center">
-            <h1 className="text-2xl font-bold">The Bloxer universe is waiting</h1>
-            <p className="mt-2 text-sm text-white/45">
-              No games have been published yet. {user?.role === 'player' ? 'Become a creator and publish the first one.' : 'Publish your first game in Studio.'}
-            </p>
-            <Link to="/studio" className="mt-5 inline-block">
-              <Button>Open Studio</Button>
-            </Link>
-          </Card>
-        )}
-      </section>
+      <header className="mb-7"><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Discover games</h1><p className="mt-1 text-sm text-white/50">Find a world to play, or create one of your own.</p></header>
 
       {error && (
         <Card className="mb-8 border-danger/30 bg-danger/5">

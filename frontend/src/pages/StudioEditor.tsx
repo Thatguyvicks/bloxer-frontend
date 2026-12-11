@@ -57,10 +57,15 @@ import { deleteStudioDraft, getStudioDraft, saveStudioDraft, type StudioDraft } 
 import { SceneViewport } from '../studio/Viewport';
 import { captureCanvas, projectDrop } from '../studio/capture';
 import { AssetsPanel, CharactersPanel, HierarchyPanel, InspectorPanel, LogicPanel, PublishDialog, ScriptsPanel, VersionsDialog } from '../studio/panels';
-import { Badge, Button, IconButton, Modal, Spinner, Textarea } from '../components/ui';
+import { Badge, Button, IconButton, Modal, Skeleton, Spinner, Textarea } from '../components/ui';
 import { STUDIO_TUTORIAL_KEY, StudioTutorial } from '../studio/Tutorial';
+import { lockGameOrientation, unlockGameOrientation } from '../lib/gameOrientation';
 
 export default function StudioEditorPage() {
+  useEffect(() => {
+    void lockGameOrientation();
+    return () => { void unlockGameOrientation(); };
+  }, []);
   const { projectId = '' } = useParams();
   const navigate = useNavigate();
   const load = useEditorStore((state) => state.load);
@@ -618,8 +623,9 @@ export default function StudioEditorPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center gap-3 bg-ink-950 text-white/50">
-        <Spinner className="h-6 w-6" /> Loading Studio…
+      <div className="flex h-screen flex-col overflow-hidden bg-ink-950 p-3" role="status" aria-label="Loading Studio">
+        <div className="flex h-12 items-center gap-3 border-b border-white/10"><Skeleton className="h-8 w-28" /><Skeleton className="h-7 w-40" /><Skeleton className="ml-auto h-8 w-36" /></div>
+        <div className="flex min-h-0 flex-1 gap-3 py-3"><Skeleton className="hidden w-56 md:block" /><Skeleton className="min-w-0 flex-1" /><Skeleton className="hidden w-64 lg:block" /></div>
       </div>
     );
   }

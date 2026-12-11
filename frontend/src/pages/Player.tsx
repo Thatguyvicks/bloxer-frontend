@@ -4,6 +4,8 @@ import { Canvas } from '@react-three/fiber';
 import { io, type Socket } from 'socket.io-client';
 import {
   ArrowLeft,
+  ArrowDown,
+  ArrowUp,
   Car,
   Coins,
   Crosshair,
@@ -684,16 +686,16 @@ export default function PlayerPage() {
             )}
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-1.5">
-            <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-2.5 py-1.5 text-sm font-semibold text-gold backdrop-blur">
-              <Coins className="h-4 w-4" /> {formatNumber(runtimeCoins || coins)}
+          <div className="pointer-events-auto flex items-center gap-1">
+            <div className="flex items-center gap-1 rounded-md border border-white/10 bg-black/45 px-2 py-1 text-xs font-semibold text-gold backdrop-blur sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-sm">
+              <Coins className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> {formatNumber(runtimeCoins || coins)}
             </div>
             <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-2.5 py-1.5 text-sm font-semibold text-white backdrop-blur">
               <Trophy className="h-4 w-4 text-gold" /> {formatNumber(runtimeScore || score)}
             </div>
             <button
               onClick={() => setScoreOpen((value) => !value)}
-              className="flex items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-2.5 py-1.5 text-sm font-semibold text-white/80 backdrop-blur hover:text-white"
+              className="hidden items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-2.5 py-1.5 text-sm font-semibold text-white/80 backdrop-blur hover:text-white sm:flex"
               aria-label="Player list"
             >
               <Users className="h-4 w-4" /> {players.length}
@@ -701,7 +703,7 @@ export default function PlayerPage() {
             <Button variant="secondary" size="sm" onClick={pauseGame} icon={<Pause className="h-4 w-4" />}>
               <span className="hidden sm:inline">Pause</span>
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => void leaveAndExit()} icon={<LogOut className="h-4 w-4" />}>
+            <Button className="hidden sm:inline-flex" variant="secondary" size="sm" onClick={() => void leaveAndExit()} icon={<LogOut className="h-4 w-4" />}>
               <span className="hidden sm:inline">Exit</span>
             </Button>
           </div>
@@ -1062,7 +1064,7 @@ function LookZone() {
 
   return (
     <div
-      className="game-touch-overlay absolute inset-0 z-10 touch-none select-none"
+      className="game-touch-overlay absolute bottom-0 left-1/2 right-0 top-20 z-10 touch-none select-none"
       onPointerDown={(event) => {
         if (event.pointerType === 'mouse') return;
         event.preventDefault();
@@ -1120,9 +1122,8 @@ function MobileControls({
         <div className="flex flex-wrap items-end justify-end gap-2">
           {layout === 'platformer' && (
             <>
-              <ActionButton label="Sprint" onPress={() => usePlayerInput.getState().setSprint(true)} onRelease={() => usePlayerInput.getState().setSprint(false)} small><Zap className="h-5 w-5" /></ActionButton>
-              <ActionButton label="Interact" onPress={() => usePlayerInput.getState().setInteract(true)} small><Zap className="h-4 w-4" /></ActionButton>
-              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} primary><span className="text-xs font-bold">Jump</span></ActionButton>
+              <ActionButton label="Crouch" onPress={() => usePlayerInput.getState().setCrouch(true)} onRelease={() => usePlayerInput.getState().setCrouch(false)} small><ArrowDown className="h-5 w-5" /></ActionButton>
+              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} primary><ArrowUp className="h-5 w-5" /></ActionButton>
             </>
           )}
 
@@ -1130,7 +1131,8 @@ function MobileControls({
             <>
               <ActionButton label="Reload" onPress={() => usePlayerInput.getState().setReload(true)} small><RotateCcw className="h-5 w-5" /></ActionButton>
               <ActionButton label="Weapons" onPress={cycleWeapon} small><Package className="h-5 w-5" /></ActionButton>
-              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} small><span className="text-[10px] font-bold">Jump</span></ActionButton>
+              <ActionButton label="Crouch" onPress={() => usePlayerInput.getState().setCrouch(true)} onRelease={() => usePlayerInput.getState().setCrouch(false)} small><ArrowDown className="h-4 w-4" /></ActionButton>
+              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} small><ArrowUp className="h-4 w-4" /></ActionButton>
               <ActionButton label="Aim" onPress={() => usePlayerInput.getState().setAim(true)} onRelease={() => usePlayerInput.getState().setAim(false)} small><Crosshair className="h-5 w-5" /></ActionButton>
               <ActionButton
                 label="Fire"
@@ -1170,18 +1172,19 @@ function MobileControls({
               >
                 <Zap className="h-5 w-5" />
               </ActionButton>
-              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} primary><span className="text-xs font-bold">Jump</span></ActionButton>
+              <ActionButton label="Crouch" onPress={() => usePlayerInput.getState().setCrouch(true)} onRelease={() => usePlayerInput.getState().setCrouch(false)} small><ArrowDown className="h-5 w-5" /></ActionButton>
+              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} primary><ArrowUp className="h-5 w-5" /></ActionButton>
             </>
           )}
 
           {layout === 'builder' && (
             <>
               <ActionButton label="Interact" onPress={() => usePlayerInput.getState().setInteract(true)} primary><Zap className="h-6 w-6" /></ActionButton>
-              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} small><span className="text-[10px] font-bold">Jump</span></ActionButton>
+              <ActionButton label="Crouch" onPress={() => usePlayerInput.getState().setCrouch(true)} onRelease={() => usePlayerInput.getState().setCrouch(false)} small><ArrowDown className="h-4 w-4" /></ActionButton>
+              <ActionButton label="Jump" onPress={() => usePlayerInput.getState().setJump(true)} small><ArrowUp className="h-4 w-4" /></ActionButton>
             </>
           )}
         </div>
-        {is2DGame && <span className="text-[10px] text-white/50">Side view · move + jump</span>}
       </div>
     </div>
   );
@@ -1213,7 +1216,7 @@ function ActionButton({
       onContextMenu={(event) => event.preventDefault()}
       className={`flex touch-none select-none items-center justify-center rounded-full border font-bold text-white backdrop-blur active:scale-95 ${
         primary
-          ? 'h-16 w-16 border-white/25 bg-accent/75 shadow-glow active:bg-accent'
+          ? 'h-14 w-14 border-white/25 bg-accent/75 shadow-glow active:bg-accent'
           : small
             ? 'h-11 w-11 border-white/15 bg-black/45 active:bg-white/15'
             : 'h-14 w-14 border-white/20 bg-black/45 active:bg-white/15'

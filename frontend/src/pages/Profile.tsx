@@ -167,6 +167,7 @@ export default function ProfilePage() {
       <div className="relative h-36 overflow-hidden bg-gradient-to-r from-accent-800 via-accent-900 to-ink-900 sm:h-48">
         <div className="absolute -right-10 -top-10 h-52 w-52 rounded-full bg-accent/15 blur-3xl" />
         <div className="absolute left-1/3 top-0 h-40 w-40 rounded-full bg-accent/10 blur-3xl" />
+        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/20 to-transparent" />
       </div>
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="-mt-12 flex flex-col gap-4 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
@@ -204,6 +205,7 @@ export default function ProfilePage() {
         <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_300px]">
           <div className="min-w-0">
             <Card>
+              <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/40">About</h2>
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-white/65">
                 {profile.bio || (isSelf ? 'Add a bio so players can get to know you.' : 'This player has not added a bio yet.')}
               </p>
@@ -213,6 +215,13 @@ export default function ProfilePage() {
                 <span className="inline-flex items-center gap-1.5"><Calendar className="h-4 w-4" /> Joined {formatDate(profile.createdAt)}</span>
               </div>
             </Card>
+
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <ProfileStat label="Followers" value={formatNumber(profile.followers)} />
+              <ProfileStat label="Following" value={formatNumber(profile.following)} />
+              <ProfileStat label="Games" value={formatNumber(profile.creatorStats?.games ?? 0)} />
+              <ProfileStat label="Visits" value={formatNumber(profile.creatorStats?.totalVisits ?? 0)} />
+            </div>
 
             <div className="mt-6">
               <div className="mb-4 flex items-center justify-between">
@@ -313,4 +322,8 @@ function StatBox({ label, value }: { label: string; value: string }) {
       <div className="text-[11px] text-white/35">{label}</div>
     </div>
   );
+}
+
+function ProfileStat({ label, value }: { label: string; value: string }) {
+  return <Card className="px-3 py-2.5"><div className="text-lg font-bold tracking-tight">{value}</div><div className="mt-0.5 text-[11px] text-white/45">{label}</div></Card>;
 }

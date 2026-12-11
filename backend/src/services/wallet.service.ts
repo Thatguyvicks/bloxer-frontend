@@ -146,6 +146,7 @@ export async function getWalletOverview(userId: string) {
   ]);
   return {
     balance: user?.walletBalance ?? 0,
+    paymentsEnabled: paystackConfigured(),
     currencyName: settings?.currencyName ?? 'Blox',
     packages: settings?.packages ?? [],
     transactions: transactions.map((t) => ({

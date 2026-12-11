@@ -5,6 +5,7 @@ import { Game } from '../models/Game.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
 import { createNotification } from '../services/notifications.service.js';
 import { audit } from '../utils/audit.js';
+import { GameSession } from '../models/Server.js';
 
 export const listNotifications = asyncHandler(async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
@@ -52,6 +53,16 @@ export const listFriends = asyncHandler(async (req, res) => {
   }>('friends', 'username displayName avatar lastSeenAt');
   if (!user) throw ApiError.notFound('User not found');
   const now = Date.now();
+  const friendIds = user.friends.map((friend) => friend._id);
+  const activeSessions = await GameSession.find({ userId: { $in: friendIds }, status: 'active' })
+    .sort({ joinedAt: -1 }).select('userId gameId').populate('gameId', 'title').lean();
+  const activity = new Map<string, string>();
+  for (const session of activeSessions) {
+    const id = String(session.userId);
+    if (activity.has(id)) continue;
+    const game = session.gameId as unknown as { title?: string } | null;
+    activity.set(id, game?.title ?? 'a game');
+  }
   res.json({
     items: user.friends.map((f) => ({
       id: String(f._id),
@@ -59,6 +70,7 @@ export const listFriends = asyncHandler(async (req, res) => {
       displayName: f.displayName,
       avatar: f.avatar,
       online: f.lastSeenAt ? now - f.lastSeenAt.getTime() < 120_000 : false,
+      gameTitle: activity.get(String(f._id)),
       lastSeenAt: f.lastSeenAt,
     })),
   });

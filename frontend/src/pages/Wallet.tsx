@@ -56,7 +56,7 @@ export default function WalletPage() {
   if (!wallet) return <div className="p-6"><EmptyState icon={<Wallet className="h-6 w-6" />} title="Wallet unavailable" action={<Button onClick={load}>Retry</Button>} /></div>;
 
   const packages = wallet.packages.length ? wallet.packages : [];
-  const paymentsEnabled = packages.length > 0;
+  const paymentsEnabled = wallet.paymentsEnabled && packages.length > 0;
 
   const startPurchase = async (packageId: string) => {
     setBusy(packageId);
@@ -157,7 +157,7 @@ export default function WalletPage() {
                   <CreditCard className="mt-0.5 h-5 w-5 text-amber-300" />
                   <div>
                     <h2 className="text-sm font-semibold text-amber-200">Top-ups are not enabled yet</h2>
-                    <p className="mt-1 text-sm text-white/50">Add Paystack credentials on the backend to enable wallet top-ups. See README → External services.</p>
+                    <p className="mt-1 text-sm text-white/50">Configure Paystack on the backend and enable Google Pay in your Paystack dashboard. Google Pay appears at checkout on supported devices.</p>
                   </div>
                 </div>
               </Card>

@@ -113,12 +113,12 @@ export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
   return api<T>(path, { method: 'POST', body: form, formData: true });
 }
 
-export async function googleLogin(credential: string): Promise<AuthResponse> {
+export async function googleLogin(credential: string, referralCode?: string): Promise<AuthResponse> {
   const res = await fetch(`${API_URL}/api/auth/google`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'application/json', ...(isNative() ? { 'x-client-native': 'true' } : {}) },
-    body: JSON.stringify({ credential }),
+    body: JSON.stringify({ credential, referralCode }),
   });
   const data = await parseResponse<AuthResponse>(res);
   applyAuthResponse(data);

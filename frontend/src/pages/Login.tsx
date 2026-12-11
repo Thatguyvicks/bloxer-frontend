@@ -34,6 +34,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const nativeHandoff = searchParams.get('native') === '1';
+  const referralCode = searchParams.get('ref') ?? undefined;
   const [config, setConfig] = useState<{ googleEnabled: boolean; maintenanceMode?: boolean; maintenanceMessage?: string; webUrl?: string } | null>(null);
   const [scriptReady, setScriptReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -104,7 +105,7 @@ export default function LoginPage() {
       client_id: GOOGLE_CLIENT_ID,
       callback: (response) => {
         setBusy(true);
-        void loginWithGoogle(response.credential)
+        void loginWithGoogle(response.credential, referralCode)
           .then(() => {
             if (nativeHandoff) {
               void completeNativeHandoff();
@@ -126,14 +127,14 @@ export default function LoginPage() {
         width: 320,
       });
     }
-  }, [scriptReady, loginWithGoogle, navigate, nativeHandoff, completeNativeHandoff]);
+  }, [scriptReady, loginWithGoogle, navigate, nativeHandoff, completeNativeHandoff, referralCode]);
 
   const nativeLogin = async () => {
     setBusy(true);
     setNativeError(null);
     const webUrl = (config?.webUrl || 'https://bloxergame.netlify.app').replace(/\/$/, '');
     try {
-      await Browser.open({ url: `${webUrl}/login?native=1` });
+      await Browser.open({ url: `${webUrl}/login?native=1${referralCode ? `&ref=${encodeURIComponent(referralCode)}` : ''}` });
     } catch (err) {
       setNativeError(err instanceof Error ? err.message : 'Could not open the sign-in browser.');
     } finally {
