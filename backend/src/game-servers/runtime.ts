@@ -38,6 +38,29 @@ let io: SocketServer | null = null;
 let publicUrl = '';
 let heartbeat: NodeJS.Timeout | null = null;
 
+function isTransientStartupError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { name?: string; code?: number; errorLabels?: string[] };
+  if (candidate.errorLabels?.some((label) => label === 'RetryableWriteError' || label === 'TransientTransactionError')) return true;
+  if (['MongooseServerSelectionError', 'MongoNetworkError', 'MongoNetworkTimeoutError'].includes(candidate.name ?? '')) return true;
+  return [6, 7, 89, 91, 11600, 11602, 13435, 13436].includes(candidate.code ?? -1);
+}
+
+async function initializeInstance(instance: GameInstance, instanceId: string): Promise<void> {
+  const retryDelays = [200, 600];
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await instance.init();
+      return;
+    } catch (error) {
+      const delay = retryDelays[attempt];
+      if (delay === undefined || !isTransientStartupError(error)) throw error;
+      console.warn(`[game-server] transient startup error for ${instanceId}; retry ${attempt + 1}/${retryDelays.length} in ${delay}ms: ${(error as Error).message}`);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
 function originAllowed(origin: string | undefined, allowed: string[]): boolean {
   if (!origin) return true;
   if (allowed.some((entry) => entry && origin.startsWith(entry))) return true;
@@ -168,7 +191,16 @@ export async function createInstance(input: CreateInstanceInput): Promise<Instan
     (id) => instances.delete(id),
   );
   instances.set(instanceId, instance);
-  await instance.init();
+  try {
+    await initializeInstance(instance, instanceId);
+  } catch (error) {
+    // Do not leave a half-created instance in the in-memory registry. A later
+    // join may retry the same game, and stale entries can otherwise appear
+    // healthy even though their database record was never initialized.
+    instances.delete(instanceId);
+    await instance.shutdown('startup_failed').catch(() => undefined);
+    throw error;
+  }
   return {
     instanceId,
     gameId: data.gameId,
