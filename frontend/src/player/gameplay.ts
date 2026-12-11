@@ -279,7 +279,7 @@ export function isEnemyObject(object: SceneObject) {
 }
 
 export function isCollectible(object: SceneObject) {
-  return object.kind === 'collectible' || object.tag === 'coin' || object.tag === 'key' || object.tag === 'artifact';
+  return object.kind === 'collectible' || object.tag === 'coin' || object.tag === 'key' || object.tag === 'artifact' || object.tag === 'quest';
 }
 
 export function isCheckpoint(object: SceneObject) {

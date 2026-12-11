@@ -85,6 +85,7 @@ export const sceneObjectSchema = z.object({
     amount: z.number().min(0).max(100000).optional(),
     cost: z.number().min(0).max(1000000).optional(),
     cooldown: z.number().min(0).max(3600).optional(),
+    dialogue: z.string().max(500).optional(),
   }).optional(),
   finish: z.boolean().optional(),
   damage: z.number().min(0).max(100000).optional(),
@@ -104,8 +105,10 @@ export const logicRuleSchema = z.object({
   actions: z
     .array(
       z.object({
-        type: z.enum(['add_score', 'give_coins', 'open_door', 'teleport', 'play_sound', 'show_message', 'set_visible', 'end_round']),
+        type: z.enum(['add_score', 'give_coins', 'open_door', 'teleport', 'play_sound', 'show_message', 'set_visible', 'emit', 'end_round']),
         objectId: z.string().max(80).optional(),
+        name: z.string().max(48).optional(),
+        payload: z.string().max(1200).optional(),
         value: z.union([z.number(), z.string().max(500)]).optional(),
         position: vec3.optional(),
       }),

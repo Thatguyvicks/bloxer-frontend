@@ -24,7 +24,33 @@ function ObjectView({ object, fitHeight }: { object: SceneObject; fitHeight?: nu
       </group>
     );
   }
-  return <KenneyModel assetId={asset.id} fitHeight={fitHeight} />;
+  return <KenneyModel assetId={asset.id} fitHeight={fitHeight} animation={object.motion3d ? 'walk' : undefined} />;
+}
+
+function WaterSurface({ object }: { object: SceneObject }) {
+  const material = useRef<THREE.ShaderMaterial>(null);
+  useFrame(({ clock }) => {
+    if (material.current) material.current.uniforms.uTime.value = clock.elapsedTime;
+  });
+  const lake = object.id === 'moonlake';
+  const width = lake ? object.scale.x : object.scale.x * 2;
+  const length = lake ? object.scale.z * 0.48 : object.scale.z;
+  return (
+    <mesh position={[object.position.x, object.position.y, object.position.z]} rotation={[-Math.PI / 2, 0, 0]}>
+      {lake
+        ? <circleGeometry args={[Math.min(width, object.scale.z) * 0.38, 48, 1]} />
+        : <planeGeometry args={[width, length, 24, 2]} />}
+      <shaderMaterial
+        ref={material}
+        transparent
+        depthWrite={false}
+        side={THREE.DoubleSide}
+        uniforms={{ uTime: { value: 0 }, uTint: { value: new THREE.Color('#267f99') } }}
+        vertexShader={`uniform float uTime; varying vec2 vUv; varying float vWave; void main(){ vUv=uv; vec3 p=position; float wave=sin(p.x*0.13+uTime*1.1)*0.055+cos(p.y*0.19-uTime*0.8)*0.045; p.z+=wave; vWave=wave; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }`}
+        fragmentShader={`uniform vec3 uTint; uniform float uTime; varying vec2 vUv; varying float vWave; void main(){ float glint=0.5+0.5*sin(vUv.x*34.0+vUv.y*27.0+uTime*0.8); vec3 color=mix(uTint*0.72,vec3(0.54,0.83,0.87),glint*0.22+vWave*1.5); gl_FragColor=vec4(color,0.76); }`}
+      />
+    </mesh>
+  );
 }
 
 export function GameWorld({
@@ -39,14 +65,30 @@ export function GameWorld({
   quality?: 'low' | 'medium' | 'high' | 'ultra';
 }) {
   const objectRefs = useRef(new Map<string, THREE.Group>());
+  const lastChunkCheck = useRef(0);
+  const [chunkCenter, setChunkCenter] = useState(() => ({ x: scene.spawn.position.x, z: scene.spawn.position.z }));
   const visibleObjects = useMemo(
-    () => scene.objects.filter((object) => !isEnemyObject(object) && !object.aiVehicle),
-    [scene.objects],
+    () => scene.objects.filter((object) => {
+      if (!object.visible || object.kind === 'water' || isEnemyObject(object) || object.aiVehicle) return false;
+      const half = sceneObjectHalfExtents(object);
+      return Math.hypot(Math.max(0, Math.abs(object.position.x - chunkCenter.x) - half.x), Math.max(0, Math.abs(object.position.z - chunkCenter.z) - half.z)) < 150;
+    }),
+    [scene.objects, chunkCenter],
   );
+  const nearbyWater = useMemo(() => scene.objects.filter((object) => object.kind === 'water' &&
+    Math.hypot(object.position.x - chunkCenter.x, object.position.z - chunkCenter.z) < 180), [scene.objects, chunkCenter]);
+
+  useFrame(({ clock }) => {
+    if (clock.elapsedTime - lastChunkCheck.current < 0.35) return;
+    lastChunkCheck.current = clock.elapsedTime;
+    if (Math.hypot(playerState.x - chunkCenter.x, playerState.z - chunkCenter.z) > 38) {
+      setChunkCenter({ x: playerState.x, z: playerState.z });
+    }
+  });
 
   useFrame(({ clock }) => {
     const time = clock.elapsedTime;
-    for (const object of scene.objects) {
+    for (const object of visibleObjects) {
       const group = objectRefs.current.get(object.id);
       if (!group) continue;
       const visible = !collected.has(object.id) && !hidden.has(object.id) && object.visible && objectVisibleAt(object, time);
@@ -64,6 +106,7 @@ export function GameWorld({
       <color attach="background" args={[scene.world.skyColor]} />
       <fog attach="fog" args={[scene.world.fogColor, scene.world.fogNear, scene.world.fogFar]} />
       <WorldAtmosphere world={scene.world} quality={quality} />
+      {nearbyWater.map((object) => <WaterSurface key={object.id} object={object} />)}
       {visibleObjects.map((object) => {
         if (!object.visible) return null;
         const asset = resolveKenneyAsset(object);
@@ -189,6 +232,9 @@ export function PlayerController({ scene, socket, selfId, avatarConfig = DEFAULT
   const targetPitch = useRef(0);
   const grounded = useRef(false);
   const jumps = useRef(0);
+  const jumpBuffer = useRef(0);
+  const coyoteTime = useRef(0);
+  const swimming = useRef(false);
   const cameraMode = useRef<'first' | 'third'>('third');
   const cameraDistance = useRef(4.7);
   const vehicleSpeed = useRef(0);
@@ -222,6 +268,7 @@ export function PlayerController({ scene, socket, selfId, avatarConfig = DEFAULT
     () => scene.objects.filter((object) => object.collidable && object.disappear3d),
     [scene.objects],
   );
+  const waterBodies = useMemo(() => scene.objects.filter((object) => object.kind === 'water'), [scene.objects]);
   const collectibles = useMemo(
     () => scene.objects.filter((object) => isCollectible(object) || isCheckpoint(object)),
     [scene.objects],
@@ -388,8 +435,10 @@ export function PlayerController({ scene, socket, selfId, avatarConfig = DEFAULT
     let sprinting = input.sprint || keys.current.ShiftLeft || keys.current.ShiftRight;
     let crouching = input.crouch || keys.current.KeyC;
 
-    const bodyHeight = crouching ? 1.05 : 1.75;
-    const wantsJump = playing && !racing ? input.consumeJump() : false;
+    const jumpPressed = playing && !racing ? input.consumeJump() : false;
+    if (jumpPressed) jumpBuffer.current = 0.13;
+    else jumpBuffer.current = Math.max(0, jumpBuffer.current - dt);
+    coyoteTime.current = grounded.current ? 0.12 : Math.max(0, coyoteTime.current - dt);
     const maxJumps = genre === 'obby' ? 2 : 1;
     const time = state.clock.elapsedTime;
 
@@ -437,6 +486,7 @@ export function PlayerController({ scene, socket, selfId, avatarConfig = DEFAULT
 
     // World-space colliders built from the same geometry the renderer draws.
     const solids = [...collidable, ...timedPlatforms]
+      .filter((object) => Math.abs(object.position.x - position.current.x) < 35 && Math.abs(object.position.z - position.current.z) < 35)
       .filter((object) => objectVisibleAt(object, time))
       .map((object) => {
         const p = objectPosition3D(object, time);
@@ -449,9 +499,22 @@ export function PlayerController({ scene, socket, selfId, avatarConfig = DEFAULT
         };
       });
 
+    let bodyHeight = crouching ? 1.05 : 1.75;
+    const insideWater = (x: number, z: number) => waterBodies.some((water) => {
+      if (water.id === 'moonlake') return Math.hypot(x - water.position.x, z - water.position.z) < water.scale.x * 0.38;
+      const halfWidth = water.scale.x * 0.5;
+      const halfLength = water.scale.z * 0.5;
+      return Math.abs(x - water.position.x) < halfWidth && Math.abs(z - water.position.z) < halfLength;
+    });
+
     const overlapsColumn = (box: { minX: number; maxX: number; minZ: number; maxZ: number }, x: number, z: number) =>
       x + PLAYER_RADIUS > box.minX && x - PLAYER_RADIUS < box.maxX &&
       z + PLAYER_RADIUS > box.minZ && z - PLAYER_RADIUS < box.maxZ;
+    const blockedAbove = solids.some((box) =>
+      overlapsColumn(box, position.current.x, position.current.z) &&
+      box.minY < position.current.y + 1.75 && box.maxY > position.current.y + 1.05,
+    );
+    if (blockedAbove) { crouching = true; bodyHeight = 1.05; }
     const overlapsVertical = (box: { minY: number; maxY: number }, y: number) =>
       y + bodyHeight > box.minY + 0.001 && y < box.maxY - 0.001;
 
@@ -468,9 +531,17 @@ export function PlayerController({ scene, socket, selfId, avatarConfig = DEFAULT
     }
 
     const stepPhysics = (sdt: number) => {
-      velocity.current.x = THREE.MathUtils.damp(velocity.current.x, wishX, grounded.current ? 16 : 5, sdt);
-      velocity.current.z = THREE.MathUtils.damp(velocity.current.z, wishZ, grounded.current ? 16 : 5, sdt);
-      velocity.current.y -= scene.world.gravity * sdt;
+      swimming.current = insideWater(position.current.x, position.current.z) && position.current.y < 0.8;
+      const speedScale = swimming.current ? 0.7 : 1;
+      velocity.current.x = THREE.MathUtils.damp(velocity.current.x, wishX * speedScale, grounded.current ? 16 : 5, sdt);
+      velocity.current.z = THREE.MathUtils.damp(velocity.current.z, wishZ * speedScale, grounded.current ? 16 : 5, sdt);
+      if (swimming.current) {
+        const swimTargetY = -0.35;
+        velocity.current.y = THREE.MathUtils.damp(velocity.current.y, THREE.MathUtils.clamp((swimTargetY - position.current.y) * 5, -3, 3), 3, sdt);
+        grounded.current = false;
+      } else {
+        velocity.current.y -= scene.world.gravity * sdt;
+      }
 
       // Move and resolve X.
       position.current.x += velocity.current.x * sdt;
@@ -537,10 +608,13 @@ export function PlayerController({ scene, socket, selfId, avatarConfig = DEFAULT
       const stepDt = Math.min(delta, 0.1) / stepCount;
       for (let step = 0; step < stepCount; step += 1) stepPhysics(stepDt);
 
-      if (wantsJump && (grounded.current || jumps.current < maxJumps)) {
+      if (jumpBuffer.current > 0 && (grounded.current || coyoteTime.current > 0 || jumps.current < maxJumps || swimming.current)) {
         velocity.current.y = scene.world.jumpVelocity;
         grounded.current = false;
         jumps.current += 1;
+        jumpBuffer.current = 0;
+        coyoteTime.current = 0;
+        swimming.current = false;
         standingOn.current = null;
         playSfx('jump');
       }
@@ -705,6 +779,7 @@ export function PlayerController({ scene, socket, selfId, avatarConfig = DEFAULT
     playerState.z = position.current.z;
     playerState.speed = isRacing ? vehicleSpeed.current : Math.hypot(velocity.current.x, velocity.current.z);
     playerState.grounded = grounded.current;
+    playerState.swimming = swimming.current;
     playerState.crouching = crouching;
     playerState.aiming = input.aim;
 
@@ -736,7 +811,12 @@ export function PlayerController({ scene, socket, selfId, avatarConfig = DEFAULT
 
     if (playing && grounded.current && playerState.speed > 2 && now - lastStep.current > (playerState.speed > 7 ? 300 : 460)) {
       lastStep.current = now;
-      playSfx('footstep');
+      const surface = scene.objects.find((object) =>
+        object.tag?.startsWith('surface:') &&
+        Math.abs(object.position.x - position.current.x) < Math.max(1, sceneObjectHalfExtents(object).x) &&
+        Math.abs(object.position.z - position.current.z) < Math.max(1, sceneObjectHalfExtents(object).z),
+      )?.tag?.slice('surface:'.length);
+      playSfx(surface === 'stone' ? 'footstep-stone' : surface === 'wood' ? 'footstep-wood' : 'footstep-grass');
     }
   });
 

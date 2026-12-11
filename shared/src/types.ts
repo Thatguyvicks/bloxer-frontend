@@ -150,6 +150,7 @@ export interface SceneObject {
     amount?: number;
     cost?: number;
     cooldown?: number;
+    dialogue?: string;
   };
   /** Marks the final objective object. */
   finish?: boolean;
@@ -187,6 +188,7 @@ export type LogicActionType =
   | 'play_sound'
   | 'show_message'
   | 'set_visible'
+  | 'emit'
   | 'end_round';
 
 export interface LogicRule {
@@ -204,6 +206,8 @@ export interface LogicRule {
     objectId?: string;
     value?: number | string;
     position?: Vec3;
+    name?: string;
+    payload?: string;
   }>;
 }
 

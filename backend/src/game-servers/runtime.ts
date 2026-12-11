@@ -120,6 +120,8 @@ export function attachGameServer(
     socket.on(SOCKET_EVENTS.EVENT, (payload) => {
       if (payload?.type === 'collect' && typeof payload.objectId === 'string') {
         void instance.handleCollect(socket.id, payload.objectId);
+      } else if (payload?.type === 'interact' && typeof payload.objectId === 'string') {
+        instance.handleInteraction(socket.id, payload.objectId);
       } else if (payload?.type === 'combat') {
         instance.handleCombat(socket.id, typeof payload.kind === 'string' ? payload.kind : 'hit');
       }

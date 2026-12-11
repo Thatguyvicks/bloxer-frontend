@@ -11,6 +11,7 @@ export interface MutablePlayerState {
   pitch: number;
   speed: number;
   grounded: boolean;
+  swimming: boolean;
   inVehicle: boolean;
   crouching: boolean;
   aiming: boolean;
@@ -26,6 +27,7 @@ export const playerState: MutablePlayerState = {
   pitch: 0,
   speed: 0,
   grounded: false,
+  swimming: false,
   inVehicle: false,
   crouching: false,
   aiming: false,

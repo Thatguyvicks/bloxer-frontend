@@ -9,7 +9,10 @@ import { User } from './models/User.js';
 import { Game, Category } from './models/Game.js';
 import { GameProject } from './models/Project.js';
 import { PlatformSettings } from './models/Social.js';
+import { GameServer, GameSession } from './models/Server.js';
+import { Review } from './models/Game.js';
 import { CATEGORIES, DEFAULT_WALLET_PACKAGES, DEFAULT_WORLD, KENNEY_ASSETS, normalizeKenneyScene, type SceneData, type SceneObject } from '@bloxer/shared';
+import { asterfallScene } from './games/asterfall.js';
 
 function thumb(title: string, c1: string, c2: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="640" height="360" fill="url(#g)"/><circle cx="500" cy="90" r="120" fill="white" opacity="0.12"/><circle cx="120" cy="300" r="90" fill="white" opacity="0.08"/><text x="32" y="310" fill="white" font-family="sans-serif" font-size="36" font-weight="700">${title.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text></svg>`;
@@ -401,83 +404,13 @@ function megaScene(): SceneData {
 
 const demoGames = [
   {
-    title: 'Skyline Obby',
-    slug: 'skyline-obby',
-    description: 'Leap across floating Kenney platforms, grab sky crystals and reach the beacon. A fast-paced obby built with the Bloxer studio.',
-    category: 'Obby',
-    players: 16,
-    scene: skylineObbyScene,
-    thumb: thumb('Skyline Obby', '#0a0a0a', '#5a5a5a'),
-    visits: 18420,
-  },
-  {
-    title: 'Neon Drift City',
-    slug: 'neon-drift-city',
-    description: 'Cruise a neon city block made from Kenney cars and buildings, meet other players and invent your own roleplay stories.',
-    category: 'Roleplay',
-    players: 24,
-    scene: cityScene,
-    thumb: thumb('Neon Drift City', '#0d0d0d', '#7a7a7a'),
-    visits: 27310,
-  },
-  {
-    title: 'Cozy Corner Cafe',
-    slug: 'cozy-corner-cafe',
-    description: 'Run a little Kenney-furnished cafe with friends. Take orders, chat with the vendor and decorate your corner.',
-    category: 'Simulation',
-    players: 12,
-    scene: cafeScene,
-    thumb: thumb('Cozy Corner Cafe', '#141414', '#6b6b6b'),
-    visits: 9130,
-  },
-  {
-    title: 'Wildwood Adventure',
-    slug: 'wildwood-adventure',
-    description: 'Explore a walkable Kenney forest full of pines, rocks, a bridge, camp tents and hidden crystals.',
-    category: 'Adventure',
+    title: "Asterfall: Trails Beyond",
+    slug: "asterfall-open-world",
+    description: "Cross the valley from Asterfall town to Reed Bridge, Whispering Pines, Moon Lake, Willowstead, the Fallen Archive and Eaglewatch. Meet the locals, recover twelve persistent Aster Shards and make your own trail.",
+    category: "Adventure",
     players: 20,
-    scene: wildwoodScene,
-    thumb: thumb('Wildwood Adventure', '#16351f', '#5aa879'),
-    visits: 12480,
-  },
-  {
-    title: 'Kenney Circuit',
-    slug: 'kenney-circuit',
-    description: 'A Kenney car showroom and circuit starter with race cars, karts, checkpoints and trackside scenery.',
-    category: 'Racing',
-    players: 20,
-    scene: circuitScene,
-    thumb: thumb('Kenney Circuit', '#2b1a1a', '#d26f67'),
-    visits: 15640,
-  },
-  {
-    title: 'The Dungeon Below',
-    slug: 'the-dungeon-below',
-    description: 'Descend into a moody Kenney dungeon with stone walls, lanterns, monsters, gates and lost relics.',
-    category: 'Horror',
-    players: 12,
-    scene: dungeonScene,
-    thumb: thumb('The Dungeon Below', '#11101a', '#606d9f'),
-    visits: 7380,
-  },
-  {
-    title: 'Orbital Outpost',
-    slug: 'orbital-outpost',
-    description: 'Explore a Kenney space outpost with a hangar, rocket, rover, comms dish and friendly alien crew.',
-    category: 'Sandbox',
-    players: 16,
-    scene: orbitalScene,
-    thumb: thumb('Orbital Outpost', '#080808', '#8a8a8a'),
-    visits: 10210,
-  },
-  {
-    title: 'MEGA',
-    slug: 'mega',
-    description: 'Drop into a third-person shooter arena built as a showcase of Kenney asset packs. Fight raiders, grab supplies and clear the arena with the MEGA Blaster.',
-    category: 'Fighting',
-    players: 16,
-    scene: megaScene,
-    thumb: thumb('MEGA', '#10152d', '#ee496d'),
+    scene: asterfallScene,
+    thumb: thumb("Asterfall", "#173b32", "#7eaa84"),
     visits: 0,
   },
 ];
@@ -575,21 +508,39 @@ async function seed() {
     project.publishedGameId = game._id;
     project.version = project.version || 1;
     await project.save();
-    if (demo.slug === 'skyline-obby') {
-      await Game.updateOne({ _id: game._id }, { $set: { featured: true } });
-      if (!settings!.featuredGames.some((id) => String(id) === String(game._id))) {
-        settings!.featuredGames.push(game._id);
-        await settings!.save();
-      }
-    }
+    await Game.updateOne({ _id: game._id }, { $set: { featured: true } });
+    settings!.featuredGames = [game._id];
+    await settings!.save();
     console.log(`[seed] game ${demo.slug}`);
   }
 
-  await User.updateOne(
-    { _id: creator!._id },
-    { $set: { 'stats.games': demoGames.length, 'stats.totalVisits': demoGames.reduce((a, d) => a + d.visits, 0) } },
+  const onlyGame = await Game.findOne({ slug: 'asterfall-open-world' }).select('_id creatorId').lean();
+  if (!onlyGame) throw new Error('Asterfall publish failed; refusing to prune the game catalog');
+  const deletion = await Game.deleteMany({ _id: { $ne: onlyGame._id } });
+  await GameServer.deleteMany({ gameId: { $ne: onlyGame._id } });
+  await Review.deleteMany({ gameId: { $ne: onlyGame._id } });
+  await GameSession.updateMany(
+    { gameId: { $ne: onlyGame._id }, status: 'active' },
+    { $set: { status: 'left', leftAt: new Date() } },
   );
-  console.log('[seed] done. Demo content is clearly marked and optional.');
+  await User.updateMany({}, {
+    $pull: {
+      favorites: { $ne: onlyGame._id },
+      gameInventory: { gameId: { $ne: onlyGame._id } },
+    },
+  });
+  await GameProject.updateMany(
+    { publishedGameId: { $ne: onlyGame._id } },
+    { $unset: { publishedGameId: 1 } },
+  );
+  const gameCounts = await Game.aggregate([{ $group: { _id: '$creatorId', count: { $sum: 1 } } }]);
+  const countByCreator = new Map(gameCounts.map((row) => [String(row._id), row.count]));
+  const users = await User.find({ 'stats.games': { $gt: 0 } }).select('_id').lean();
+  await User.bulkWrite(users.map((user) => ({
+    updateOne: { filter: { _id: user._id }, update: { $set: { 'stats.games': countByCreator.get(String(user._id)) ?? 0 } } },
+  })));
+  console.log(`[seed] pruned ${deletion.deletedCount} other published games; preserved project drafts and wallet history`);
+  console.log('[seed] done. Asterfall is the only published game.');
   await disconnectDb();
 }
 

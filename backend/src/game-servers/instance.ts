@@ -410,7 +410,9 @@ export class GameInstance {
     const player = this.players.get(socketId);
     if (!player || !objectId) return;
     const obj = this.objectMap.get(objectId);
-    if (!obj || this.collected.has(objectId)) return;
+    const personalQuestItem = obj?.tag === 'quest';
+    const persistentKey = `asterfall:shard:${objectId}`;
+    if (!obj || (personalQuestItem ? player.items.includes(persistentKey) : this.collected.has(objectId))) return;
     if (!(obj.tag === 'coin' || obj.kind === 'collectible' || obj.tag === 'checkpoint' || obj.kind === 'checkpoint')) return;
     const distance = Math.hypot(
       player.position.x - obj.position.x,
@@ -431,16 +433,20 @@ export class GameInstance {
       return;
     }
 
-    this.collected.add(objectId);
+    if (personalQuestItem) player.items.push(persistentKey);
+    else this.collected.add(objectId);
     player.score += obj.points ?? 10;
-    if (obj.tag === 'coin') player.coins += 1;
-    this.io.to(this.room()).emit(SOCKET_EVENTS.EVENT, {
+    if (obj.tag === 'coin' || personalQuestItem) player.coins += 1;
+    const eventPayload = {
       type: 'collected',
       objectId,
       userId: player.userId,
+      persistent: personalQuestItem,
       points: obj.points ?? 10,
       score: player.score,
-    });
+    };
+    if (personalQuestItem) this.io.sockets.sockets.get(player.socketId)?.emit(SOCKET_EVENTS.EVENT, eventPayload);
+    else this.io.to(this.room()).emit(SOCKET_EVENTS.EVENT, eventPayload);
     this.io.to(this.room()).emit(SOCKET_EVENTS.SCORE, {
       userId: player.userId,
       score: player.score,
@@ -476,6 +482,9 @@ export class GameInstance {
       award = Math.max(1, Math.min(1000, Math.floor(interaction.amount ?? 5)));
       player.coins += award;
       player.score += 50;
+    } else if (interaction.type === 'door') {
+      this.opened.add(objectId);
+      this.io.to(this.room()).emit(SOCKET_EVENTS.EVENT, { type: 'door_opened', objectId });
     }
     this.sendInteractionResult(player, objectId, true, undefined, award);
     this.io.to(this.room()).emit(SOCKET_EVENTS.SCORE, { userId: player.userId, score: player.score, coins: player.coins, items: player.items });
@@ -512,6 +521,8 @@ export class GameInstance {
           objectId: a.objectId,
           value: a.value,
           position: a.position,
+          name: a.name,
+          payload: a.payload,
         })),
         player,
         { rule: rule.name, event },
@@ -524,6 +535,7 @@ export class GameInstance {
         players: Array.from(this.players.values()).map((p) => ({ id: p.userId, username: p.username, score: p.score })),
         roundStartedAt: this.roundStartedAt,
         collected: Array.from(this.collected),
+        instance: { instanceId: this.config.instanceId, gameId: this.config.gameId, playerCount: this.players.size, maxPlayers: this.config.maxPlayers },
       };
       const result = await this.sandbox.run(scripts, event, player as unknown as Record<string, unknown>, state);
       if (result.actions.length) await this.applyActions(result.actions, player, { script: true, event });
@@ -576,6 +588,13 @@ export class GameInstance {
               objectId: action.objectId,
               visible: Boolean(Number(action.value)),
             });
+          }
+          break;
+        case 'emit':
+          if (action.name && /^[a-zA-Z0-9_.:-]{1,48}$/.test(action.name) && typeof action.payload === 'string' && action.payload.length <= 1200) {
+            let payload: unknown;
+            try { payload = JSON.parse(action.payload); } catch { payload = null; }
+            this.io.to(this.room()).emit(SOCKET_EVENTS.EVENT, { type: 'script_event', name: action.name, payload, userId: player.userId });
           }
           break;
         case 'end_round':

@@ -46,6 +46,7 @@ import { useControlStore } from '../store/controls';
 import { playSfx, setSfxMuted } from '../player/audio';
 import { Badge, Button, Modal, Select, Spinner, Textarea } from '../components/ui';
 import { lockGameOrientation, unlockGameOrientation } from '../lib/gameOrientation';
+import { playerState } from '../player/playerState';
 
 interface JoinPayload {
   instanceId: string;
@@ -87,6 +88,9 @@ interface GameEventPayload {
   sound?: string;
   reason?: string;
   position?: { x: number; y: number; z: number };
+  persistent?: boolean;
+  success?: boolean;
+  award?: number;
 }
 
 export default function PlayerPage() {
@@ -101,6 +105,7 @@ export default function PlayerPage() {
   const [players, setPlayers] = useState<PlayerNetState[]>([]);
   const [selfId, setSelfId] = useState<string>('');
   const [collected, setCollected] = useState<Set<string>>(new Set());
+  const persistentCollected = useRef(new Set<string>());
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [score, setScore] = useState(0);
   const [coins, setCoins] = useState(0);
@@ -252,6 +257,16 @@ export default function PlayerPage() {
           setPlayers([payload.player]);
           setScore(payload.player.score);
           setCoins(payload.player.coins);
+          const ownedShardIds = (payload.player.items ?? []).filter((item) => item.startsWith('asterfall:shard:')).map((item) => item.slice('asterfall:shard:'.length));
+          persistentCollected.current = new Set(ownedShardIds);
+          setCollected((current) => new Set([...current, ...ownedShardIds]));
+          const shardNames = ownedShardIds.map((id) => scene?.objects.find((item) => item.id === id)?.name).filter((name): name is string => Boolean(name));
+          useGameRuntime.setState((current) => ({
+            score: payload.player.score,
+            coins: payload.player.coins,
+            progress: Math.min(current.target, ownedShardIds.length),
+            inventory: Array.from(new Set([...current.inventory, ...shardNames])),
+          }));
           setStatus('playing');
           setChat([
             {
@@ -267,7 +282,7 @@ export default function PlayerPage() {
         socket.on(SOCKET_EVENTS.STATE, (payload: StatePayload) => {
           if (cancelled) return;
           setPlayers(payload.players ?? []);
-          setCollected(new Set(payload.collected ?? []));
+          setCollected(new Set([...(payload.collected ?? []), ...persistentCollected.current]));
           setHidden(new Set(payload.hidden ?? []));
           setRound({ startedAt: payload.roundStartedAt ?? null, seconds: payload.roundSeconds });
         });
@@ -298,7 +313,12 @@ export default function PlayerPage() {
         socket.on(SOCKET_EVENTS.EVENT, (payload: GameEventPayload) => {
           if (cancelled || !payload) return;
           if (payload.type === 'collected' && payload.objectId) {
+            if (payload.persistent) persistentCollected.current.add(payload.objectId);
             setCollected((current) => new Set(current).add(payload.objectId!));
+          } else if (payload.type === 'door_opened' && payload.objectId) {
+            setHidden((current) => new Set(current).add(payload.objectId!));
+          } else if (payload.type === 'interaction_result') {
+            if (payload.message) toast.info(payload.success ? 'Interaction' : 'Cannot interact', payload.message);
           } else if (payload.type === 'checkpoint' && payload.objectId) {
             setCollected((current) => new Set(current).add(payload.objectId!));
             const ownEvent = payload.userId === useAuthStore.getState().user?.id;
@@ -497,6 +517,7 @@ export default function PlayerPage() {
       runtime.notify(`${object.name} is not interactive yet`, 'info');
       return;
     }
+    socketRef.current?.emit(SOCKET_EVENTS.EVENT, { type: 'interact', objectId: object.id });
     switch (info.type) {
       case 'resource': {
         if (info.resource === 'ammo') {
@@ -571,11 +592,15 @@ export default function PlayerPage() {
         runtime.addCoins(5);
         runtime.addScore(50);
         runtime.addProgress(1);
-        runtime.notify('Job complete +5 Blox', 'success');
+        runtime.notify(info.dialogue ?? 'Task complete +5 Blox', 'success');
         playSfx('purchase');
         completeTask();
         break;
       }
+      case 'door':
+        runtime.notify(`${object.name} opened`, 'success');
+        playSfx('interact');
+        break;
       default:
         runtime.notify(`${object.name}`, 'info');
         playSfx('interact');
@@ -705,6 +730,7 @@ export default function PlayerPage() {
       {runtimeStatus === 'playing' && (
         <LookZone />
       )}
+      {runtimeStatus === 'playing' && game?.slug === 'asterfall-open-world' && <AsterfallMinimap />}
 
       {/* Top HUD */}
       <div className="pointer-events-none absolute inset-x-0 top-0 safe-top z-20">
@@ -1095,34 +1121,65 @@ function ChatLine({ entry, canReport, onReport }: { entry: ChatEntry; canReport:
 }
 
 function LookZone() {
-  const pointerId = useRef<number | null>(null);
-  const last = useRef({ x: 0, y: 0 });
-
-  const release = () => { pointerId.current = null; };
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
 
   return (
     <div
-      className="game-touch-overlay absolute bottom-0 left-1/2 right-0 top-20 z-10 touch-none select-none"
+      className="game-touch-overlay game-look-zone pointer-events-auto absolute inset-y-0 left-1/2 right-0 z-10 select-none"
       onPointerDown={(event) => {
         if (event.pointerType === 'mouse') return;
         event.preventDefault();
-        pointerId.current = event.pointerId;
-        last.current = { x: event.clientX, y: event.clientY };
+        event.stopPropagation();
+        pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
         try { (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId); } catch { /* no capture */ }
       }}
       onPointerMove={(event) => {
-        if (pointerId.current !== event.pointerId) return;
+        const previous = pointers.current.get(event.pointerId);
+        if (!previous) return;
         event.preventDefault();
-        const dx = event.clientX - last.current.x;
-        const dy = event.clientY - last.current.y;
-        last.current = { x: event.clientX, y: event.clientY };
+        const dx = event.clientX - previous.x;
+        const dy = event.clientY - previous.y;
+        pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (dx || dy) usePlayerInput.getState().addLook(dx, dy);
       }}
-      onPointerUp={(event) => { if (pointerId.current === event.pointerId) release(); }}
-      onPointerCancel={release}
-      onLostPointerCapture={release}
+      onPointerUp={(event) => { pointers.current.delete(event.pointerId); }}
+      onPointerCancel={(event) => { pointers.current.delete(event.pointerId); }}
+      onLostPointerCapture={(event) => { pointers.current.delete(event.pointerId); }}
+      onContextMenu={(event) => event.preventDefault()}
       aria-hidden
     />
+  );
+}
+
+function AsterfallMinimap() {
+  const [position, setPosition] = useState({ x: playerState.x, z: playerState.z });
+  useEffect(() => {
+    const timer = window.setInterval(() => setPosition({ x: playerState.x, z: playerState.z }), 220);
+    return () => window.clearInterval(timer);
+  }, []);
+  const toMap = (x: number, z: number) => ({ x: 8 + ((x + 500) / 1000) * 84, y: 92 - ((z + 500) / 1000) * 84 });
+  const landmarks = [
+    ['Town', -150, 5], ['Reed Bridge', 40, -105], ['Whispering Pines', -16, 166],
+    ['Moon Lake', 132, 135], ['Willowstead', 220, -180], ['Archive', 166, -42], ['Eaglewatch', 278, 283],
+  ] as const;
+  const player = toMap(position.x, position.z);
+  return (
+    <div className="pointer-events-none absolute right-3 top-[5.4rem] z-20 h-24 w-24 overflow-hidden rounded-xl border border-white/15 bg-slate-950/65 p-1 shadow-lg backdrop-blur sm:h-36 sm:w-36" aria-label="Asterfall valley map">
+      <svg viewBox="0 0 100 100" className="h-full w-full">
+        <path d="M7 28 C24 35 15 49 39 52 S53 62 71 57 S78 71 96 74" fill="none" stroke="#79a786" strokeWidth="1.5" strokeDasharray="2 2" />
+        <path d="M46 3 C39 24 42 39 40 55 S38 80 44 97" fill="none" stroke="#4cc4d6" strokeWidth="3" opacity=".78" />
+        <circle cx="61" cy="38" r="5" fill="#4cc4d6" opacity=".7" />
+        {landmarks.map(([name, x, z]) => {
+          const point = toMap(x, z);
+          return <g key={name}><circle cx={point.x} cy={point.y} r="1.8" fill="#f3d98c" /><title>{name}</title></g>;
+        })}
+        <g transform={`translate(${player.x} ${player.y})`}>
+          <circle r="3.3" fill="#f8fafc" opacity=".25" />
+          <path d="M0 -3.3 L2.4 2.6 L0 1.4 L-2.4 2.6 Z" fill="#fff" stroke="#0f172a" strokeWidth=".7" />
+        </g>
+      </svg>
+      <span className="absolute bottom-1 left-2 text-[8px] font-semibold uppercase tracking-widest text-white/70">Asterfall</span>
+    </div>
   );
 }
 
@@ -1149,7 +1206,7 @@ function MobileControls({
   const racing = layout === 'racing';
 
   return (
-    <div className={`game-touch-overlay absolute inset-x-0 bottom-0 z-30 flex items-end justify-between gap-2 p-2 pb-[calc(.5rem+var(--safe-bottom))] ${leftHanded ? 'flex-row-reverse' : ''}`}>
+    <div className={`game-touch-overlay pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-end justify-between gap-2 p-2 pb-[calc(.5rem+var(--safe-bottom))] ${leftHanded ? 'flex-row-reverse' : ''}`}>
       <Joystick size={joystickSize} opacity={controlOpacity} racing={racing} />
 
       <div className="flex max-w-[58vw] flex-col items-end gap-1.5" style={{ opacity: controlOpacity }}>
@@ -1246,16 +1303,29 @@ function ActionButton({
   primary?: boolean;
   small?: boolean;
 }) {
+  const pointerId = useRef<number | null>(null);
+  const release = (event?: React.PointerEvent<HTMLButtonElement>) => {
+    if (event && pointerId.current !== event.pointerId) return;
+    pointerId.current = null;
+    onRelease?.();
+  };
+
   return (
     <button
       type="button"
       aria-label={label}
-      onPointerDown={(event) => { event.preventDefault(); onPress(); }}
-      onPointerUp={() => onRelease?.()}
-      onPointerLeave={() => onRelease?.()}
-      onPointerCancel={() => onRelease?.()}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        pointerId.current = event.pointerId;
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture may be unavailable */ }
+        onPress();
+      }}
+      onPointerUp={(event) => release(event)}
+      onPointerCancel={(event) => release(event)}
+      onLostPointerCapture={(event) => release(event)}
       onContextMenu={(event) => event.preventDefault()}
-      className={`flex touch-none select-none items-center justify-center rounded-full border font-bold text-white backdrop-blur active:scale-95 ${
+      className={`pointer-events-auto flex touch-none select-none items-center justify-center rounded-full border font-bold text-white backdrop-blur active:scale-95 ${
         primary
           ? 'h-14 w-14 border-white/25 bg-accent/75 shadow-glow active:bg-accent'
           : small
@@ -1328,6 +1398,7 @@ function Joystick({ size, opacity, racing }: { size: number; opacity: number; ra
       ref={baseRef}
       onPointerDown={(event) => {
         event.preventDefault();
+        event.stopPropagation();
         pointerId.current = event.pointerId;
         try { (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId); } catch { /* no capture */ }
         setActive(true);
@@ -1341,7 +1412,7 @@ function Joystick({ size, opacity, racing }: { size: number; opacity: number; ra
       onPointerCancel={release}
       onLostPointerCapture={() => { if (pointerId.current !== null) release(); }}
       style={{ width: dimension, height: dimension, opacity }}
-      className="relative flex touch-none select-none items-center justify-center rounded-full border border-white/15 bg-black/35 backdrop-blur"
+      className="pointer-events-auto relative flex touch-none select-none items-center justify-center rounded-full border border-white/15 bg-black/35 backdrop-blur"
       aria-label="Movement joystick"
     >
       <div className="absolute inset-3 rounded-full border border-white/10" />

@@ -28,7 +28,7 @@ export function getSfxMuted() {
 
 type SfxName =
   | 'jump' | 'coin' | 'hit' | 'hurt' | 'shoot' | 'reload' | 'checkpoint'
-  | 'win' | 'lose' | 'interact' | 'footstep' | 'purchase' | 'error';
+  | 'win' | 'lose' | 'interact' | 'footstep' | 'footstep-grass' | 'footstep-stone' | 'footstep-wood' | 'purchase' | 'error';
 
 const TONES: Record<SfxName, Array<[number, number, OscillatorType, number]>> = {
   jump: [[330, 90, 'sine', 0.12], [520, 120, 'sine', 0.06]],
@@ -42,6 +42,9 @@ const TONES: Record<SfxName, Array<[number, number, OscillatorType, number]>> = 
   lose: [[220, 180, 'sawtooth', 0.1], [160, 260, 'sawtooth', 0.1]],
   interact: [[440, 50, 'sine', 0.06], [620, 60, 'sine', 0.05]],
   footstep: [[80, 35, 'sine', 0.025]],
+  'footstep-grass': [[68, 42, 'sine', 0.024]],
+  'footstep-stone': [[116, 30, 'triangle', 0.032], [72, 24, 'sine', 0.018]],
+  'footstep-wood': [[92, 34, 'triangle', 0.028]],
   purchase: [[660, 60, 'square', 0.05], [880, 90, 'square', 0.05]],
   error: [[150, 140, 'square', 0.08]],
 };

@@ -170,6 +170,9 @@ body {
 .game-touch-overlay { display: none; }
 @media (pointer: coarse), (max-width: 767px) {
   .game-touch-overlay { display: flex; }
+  .game-shell .game-look-zone { touch-action: none; }
+  .game-shell .game-touch-overlay button,
+  .game-shell .game-touch-overlay [aria-label='Movement joystick'] { touch-action: none; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .game-shell .game-touch-overlay { padding-left: max(.5rem, env(safe-area-inset-left)); padding-right: max(.5rem, env(safe-area-inset-right)); }
