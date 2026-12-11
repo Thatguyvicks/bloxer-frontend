@@ -1,5 +1,6 @@
 import { Schema, model, type HydratedDocument, type Types } from 'mongoose';
 import type { Role } from '@bloxer/shared';
+import { DEFAULT_AVATAR_CONFIG, DEFAULT_EQUIPPED_EMOTES, type AvatarConfig, type EmoteId } from '@bloxer/shared';
 
 export interface RefreshSession {
   sid: string;
@@ -27,6 +28,9 @@ export interface IUser {
   email: string;
   emailLower: string;
   avatar: string;
+  avatarConfig: AvatarConfig;
+  equippedEmotes: EmoteId[];
+  ownedCosmetics: Types.ObjectId[];
   bio: string;
   role: Role;
   walletBalance: number;
@@ -73,6 +77,14 @@ const inventorySchema = new Schema<GameInventoryEntry>(
   { _id: false },
 );
 
+const avatarConfigSchema = new Schema<AvatarConfig>({
+  rig: { type: String, enum: ['bloxer-mini-v1'], default: DEFAULT_AVATAR_CONFIG.rig },
+  characterAssetId: { type: String, required: true, default: DEFAULT_AVATAR_CONFIG.characterAssetId },
+  skinColor: { type: String, match: /^#[0-9a-fA-F]{6}$/, default: DEFAULT_AVATAR_CONFIG.skinColor },
+  outfitColor: { type: String, match: /^#[0-9a-fA-F]{6}$/, default: DEFAULT_AVATAR_CONFIG.outfitColor },
+  accessories: { type: [{ listingId: String, slot: { type: String, enum: ['eyewear', 'face', 'back'] }, assetUrl: String }], default: [] },
+}, { _id: false });
+
 const userSchema = new Schema<IUser>(
   {
     googleId: { type: String, required: true, unique: true, index: true },
@@ -82,6 +94,9 @@ const userSchema = new Schema<IUser>(
     email: { type: String, required: true },
     emailLower: { type: String, required: true, unique: true, index: true },
     avatar: { type: String, default: '' },
+    avatarConfig: { type: avatarConfigSchema, default: () => ({ ...DEFAULT_AVATAR_CONFIG }) },
+    equippedEmotes: { type: [String], enum: ['wave', 'dance', 'laugh', 'clap', 'cheer', 'sit', 'point', 'celebrate', 'greet', 'victory'], default: () => [...DEFAULT_EQUIPPED_EMOTES], maxlength: 8 },
+    ownedCosmetics: [{ type: Schema.Types.ObjectId, ref: 'MarketplaceListing', index: true }],
     bio: { type: String, default: '', maxlength: 400 },
     role: { type: String, enum: ['player', 'creator', 'moderator', 'administrator'], default: 'player', index: true },
     walletBalance: { type: Number, default: 0, min: 0 },

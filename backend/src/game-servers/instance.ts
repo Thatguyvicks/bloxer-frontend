@@ -8,6 +8,8 @@ import type {
   Vec3,
 } from '@bloxer/shared';
 import { SOCKET_EVENTS } from '@bloxer/shared';
+import { DEFAULT_AVATAR_CONFIG, type AvatarConfig } from '@bloxer/shared';
+import { DEFAULT_EQUIPPED_EMOTES, EMOTE_IDS, type EmoteId } from '@bloxer/shared';
 import { GameServer } from '../models/Server.js';
 import { GameSession } from '../models/Server.js';
 import { Game } from '../models/Game.js';
@@ -22,6 +24,12 @@ interface Player {
   username: string;
   displayName: string;
   avatar: string;
+  avatarConfig: AvatarConfig;
+  blockedUserIds: string[];
+  equippedEmotes: EmoteId[];
+  emoteId?: EmoteId;
+  emoteEndsAt?: number;
+  lastEmoteAt: number;
   position: Vec3;
   checkpoint: Vec3;
   rotationY: number;
@@ -49,6 +57,13 @@ export interface InstanceConfig {
 const TICK_MS = 66;
 const EMPTY_CLOSE_MS = 60_000;
 
+export function sanitizeGameChatMessage(message: unknown): string {
+  return String(message ?? '').normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<[^>]*>/g, '').replace(/\s{2,}/g, ' ').trim().slice(0, 200);
+}
+
 export class GameInstance {
   readonly config: InstanceConfig;
   private io: SocketServer;
@@ -58,6 +73,7 @@ export class GameInstance {
   private opened = new Set<string>();
   private hidden = new Set<string>();
   private ruleCooldowns = new Map<string, number>();
+  private interactionCooldowns = new Map<string, number>();
   private tickTimer: NodeJS.Timeout | null = null;
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private roundStartedAt = Date.now();
@@ -117,6 +133,8 @@ export class GameInstance {
       username: p.username,
       displayName: p.displayName,
       avatar: p.avatar,
+      avatarConfig: p.avatarConfig,
+      emoteId: p.emoteEndsAt && p.emoteEndsAt > Date.now() ? p.emoteId : undefined,
       position: p.position,
       rotationY: p.rotationY,
       animation: p.animation,
@@ -150,7 +168,7 @@ export class GameInstance {
       socket.disconnect(true);
       return;
     }
-    const user = await User.findById(claims.sub).select('username displayName avatar status gameInventory');
+    const user = await User.findById(claims.sub).select('username displayName avatar avatarConfig equippedEmotes blockedUsers status gameInventory');
     if (!user || user.status !== 'active') {
       socket.emit(SOCKET_EVENTS.ERROR, { code: 'forbidden', message: 'Account cannot join games' });
       socket.disconnect(true);
@@ -173,6 +191,16 @@ export class GameInstance {
       username: user.username,
       displayName: user.displayName,
       avatar: user.avatar,
+      avatarConfig: {
+        rig: user.avatarConfig?.rig ?? DEFAULT_AVATAR_CONFIG.rig,
+        characterAssetId: user.avatarConfig?.characterAssetId ?? DEFAULT_AVATAR_CONFIG.characterAssetId,
+        skinColor: user.avatarConfig?.skinColor ?? DEFAULT_AVATAR_CONFIG.skinColor,
+        outfitColor: user.avatarConfig?.outfitColor ?? DEFAULT_AVATAR_CONFIG.outfitColor,
+        accessories: user.avatarConfig?.accessories ?? [],
+      },
+      blockedUserIds: (user.blockedUsers ?? []).map(String),
+      equippedEmotes: (user.equippedEmotes ?? DEFAULT_EQUIPPED_EMOTES) as EmoteId[],
+      lastEmoteAt: 0,
       position: { x: spawn.x + offset, y: spawn.y + 1, z: spawn.z + offset },
       checkpoint: { x: spawn.x + offset, y: spawn.y + 1, z: spawn.z + offset },
       rotationY: this.config.scene.spawn?.rotationY ?? 0,
@@ -221,7 +249,10 @@ export class GameInstance {
   async removePlayer(socketId: string): Promise<void> {
     const player = this.players.get(socketId);
     if (!player) return;
+    await this.persistPlayerProgress(player).catch((err) => console.warn('[game-server] player progress save failed:', (err as Error).message));
     this.players.delete(socketId);
+    this.lastChatAt.delete(socketId);
+    this.lastCombatAt.delete(socketId);
     if (this.userToSocket.get(player.userId) === socketId) this.userToSocket.delete(player.userId);
     await GameSession.updateOne(
       { userId: player.userId, instanceId: this.config.instanceId, status: 'active' },
@@ -243,19 +274,39 @@ export class GameInstance {
     if (!this.players.size) this.emptySince = Date.now();
   }
 
+  private async persistPlayerProgress(player: Player) {
+    const gameId = this.config.gameId;
+    const updated = await User.updateOne(
+      { _id: player.userId, 'gameInventory.gameId': gameId },
+      {
+        $set: { 'gameInventory.$.coins': Math.max(0, player.coins), 'gameInventory.$.items': player.items },
+        $max: { 'gameInventory.$.highScore': Math.max(0, player.score) },
+      },
+    );
+    if (updated.matchedCount === 0) {
+      await User.updateOne(
+        { _id: player.userId, 'gameInventory.gameId': { $ne: gameId } },
+        { $push: { gameInventory: { gameId, items: player.items, coins: Math.max(0, player.coins), highScore: Math.max(0, player.score) } } },
+      );
+    }
+  }
+
   updateMovement(socketId: string, payload: { position?: Vec3; rotationY?: number; animation?: string }) {
     const player = this.players.get(socketId);
     if (!player || !payload) return;
     const now = Date.now();
     const dt = Math.max(0.02, Math.min(1, (now - player.lastMoveAt) / 1000));
-    const speed = Math.min(60, Math.max(1, this.config.scene.world?.walkSpeed ?? 8)) * 2.4;
+    const walkSpeed = Math.min(60, Math.max(1, this.config.scene.world?.walkSpeed ?? 8));
+    const racing = this.config.scene.world?.gameplay?.genre === 'racing';
     const p = payload.position;
     if (p && [p.x, p.y, p.z].every((n) => Number.isFinite(n))) {
       const dx = p.x - player.position.x;
       const dy = p.y - player.position.y;
       const dz = p.z - player.position.z;
       const dist = Math.hypot(dx, dy, dz);
-      const maxDist = Math.max(4, speed * dt * 1.5);
+      // Clients predict locally, but the server limits each position proposal
+      // using elapsed server time and the configured genre speed.
+      const maxDist = racing ? walkSpeed * 2.8 * dt + 0.3 : walkSpeed * 1.75 * dt + 0.35;
       if (dist <= maxDist && p.y > -50 && p.y < 1000 && Math.abs(p.x) < 5000 && Math.abs(p.z) < 5000) {
         player.position = { x: p.x, y: p.y, z: p.z };
       } else if (dist > maxDist) {
@@ -300,16 +351,39 @@ export class GameInstance {
     await this.removePlayer(socketId);
   }
 
-  handleChat(socketId: string, message: string) {    const player = this.players.get(socketId);
+  handleEmote(socketId: string, rawEmoteId: unknown) {
+    const player = this.players.get(socketId);
+    const emoteId = String(rawEmoteId ?? '') as EmoteId;
+    const now = Date.now();
+    if (!player || !EMOTE_IDS.includes(emoteId) || !player.equippedEmotes.includes(emoteId) || now - player.lastEmoteAt < 900) return;
+    player.emoteId = emoteId;
+    player.emoteEndsAt = now + 2600;
+    player.lastEmoteAt = now;
+    this.broadcastPlayers();
+  }
+
+  private lastChatAt = new Map<string, number>();
+
+  handleChat(socketId: string, message: string) {
+    const player = this.players.get(socketId);
     if (!player) return;
-    const text = String(message ?? '').trim().slice(0, 200);
+    const text = sanitizeGameChatMessage(message);
     if (!text) return;
-    this.io.to(this.room()).emit(SOCKET_EVENTS.CHAT, {
+    const now = Date.now();
+    if (now - (this.lastChatAt.get(socketId) ?? 0) < 700) return;
+    this.lastChatAt.set(socketId, now);
+    const chat = {
       userId: player.userId,
       username: player.username,
       message: text,
-      at: Date.now(),
-    });
+      at: now,
+    };
+    for (const recipient of this.players.values()) {
+      const blockedByRecipient = recipient.blockedUserIds.includes(player.userId);
+      const blockedBySender = player.blockedUserIds.includes(recipient.userId);
+      if (blockedByRecipient || blockedBySender) continue;
+      this.io.to(recipient.socketId).emit(SOCKET_EVENTS.CHAT, chat);
+    }
   }
 
   private lastCombatAt = new Map<string, number>();
@@ -373,6 +447,46 @@ export class GameInstance {
       coins: player.coins,
     });
     await this.handleEvent({ type: 'collect', objectId, playerId: player.userId }, player);
+  }
+
+  handleInteraction(socketId: string, objectId: string) {
+    const player = this.players.get(socketId);
+    const object = this.objectMap.get(objectId);
+    const interaction = object?.interact;
+    if (!player || !object || !interaction) return;
+    const distance = Math.hypot(player.position.x - object.position.x, player.position.y - object.position.y, player.position.z - object.position.z);
+    if (distance > 4.5) return this.sendInteractionResult(player, objectId, false, 'Move closer to interact');
+    const key = `${player.userId}:${objectId}`;
+    const now = Date.now();
+    const cooldownMs = Math.max(500, Math.min(30_000, (interaction.cooldown ?? 1) * 1000));
+    if (now - (this.interactionCooldowns.get(key) ?? 0) < cooldownMs) return this.sendInteractionResult(player, objectId, false, 'This is still cooling down');
+    this.interactionCooldowns.set(key, now);
+
+    let award = 0;
+    if (interaction.type === 'shop' || interaction.type === 'upgrade') {
+      const cost = Math.max(0, Math.min(100_000, Math.floor(interaction.cost ?? (interaction.type === 'shop' ? 10 : 25))));
+      const inventoryKey = `upgrade:${objectId}`;
+      if (interaction.type === 'upgrade' && player.items.includes(inventoryKey)) {
+        return this.sendInteractionResult(player, objectId, false, 'You already own this upgrade');
+      }
+      if (player.coins < cost) return this.sendInteractionResult(player, objectId, false, `Need ${cost - player.coins} more game coins`);
+      player.coins -= cost;
+      if (interaction.type === 'upgrade') player.items.push(inventoryKey);
+    } else if (interaction.type === 'button') {
+      award = Math.max(1, Math.min(1000, Math.floor(interaction.amount ?? 5)));
+      player.coins += award;
+      player.score += 50;
+    }
+    this.sendInteractionResult(player, objectId, true, undefined, award);
+    this.io.to(this.room()).emit(SOCKET_EVENTS.SCORE, { userId: player.userId, score: player.score, coins: player.coins, items: player.items });
+    void this.handleEvent({ type: 'interact', objectId, playerId: player.userId }, player);
+  }
+
+  private sendInteractionResult(player: Player, objectId: string, success: boolean, message?: string, award = 0) {
+    this.io.sockets.sockets.get(player.socketId)?.emit(SOCKET_EVENTS.EVENT, {
+      type: 'interaction_result', objectId, success, message, award,
+      score: player.score, coins: player.coins, items: player.items,
+    });
   }
 
   private respawnPlayer(player: Player) {

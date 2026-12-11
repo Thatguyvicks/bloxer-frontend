@@ -7,6 +7,41 @@ import { createNotification } from '../services/notifications.service.js';
 import { audit } from '../utils/audit.js';
 import { getGameDetail } from '../services/game.service.js';
 import { ThemePreference } from '../models/ThemePreference.js';
+import { DEFAULT_AVATAR_CONFIG, type AvatarConfig } from '@bloxer/shared';
+import { DEFAULT_EQUIPPED_EMOTES, type EmoteId } from '@bloxer/shared';
+import { MarketplaceListing } from '../models/Economy.js';
+
+export const getMyAvatar = asyncHandler(async (req, res) => {
+  res.json(req.user!.avatarConfig ?? DEFAULT_AVATAR_CONFIG);
+});
+
+export const updateMyAvatar = asyncHandler(async (req, res) => {
+  const { accessories: requested = [], ...base } = req.body as AvatarConfig & { accessories?: Array<{ listingId: string }> };
+  const ids = [...new Set(requested.map((item) => item.listingId))];
+  if (ids.length > 3) throw ApiError.badRequest('You can equip up to three accessories');
+  const listings = ids.length ? await MarketplaceListing.find({ _id: { $in: ids }, status: 'active' }).populate('assetId', 'storageUrl').lean() : [];
+  if (listings.length !== ids.length || listings.some((listing) => !req.user!.ownedCosmetics.some((id) => String(id) === String(listing._id)))) {
+    throw ApiError.forbidden('You can only equip marketplace items you own');
+  }
+  const accessories = listings.map((listing) => ({ listingId: String(listing._id), slot: listing.slot, assetUrl: (listing.assetId as unknown as { storageUrl: string }).storageUrl }));
+  const avatarConfig = { ...base, accessories } as AvatarConfig;
+  req.user!.avatarConfig = avatarConfig;
+  await req.user!.save();
+  await audit(req, 'user.avatar.update', 'User', String(req.user!._id), { characterAssetId: avatarConfig.characterAssetId });
+  res.json({ avatarConfig: req.user!.avatarConfig });
+});
+
+export const getMyEmotes = asyncHandler(async (req, res) => {
+  res.json({ equippedEmotes: req.user!.equippedEmotes ?? DEFAULT_EQUIPPED_EMOTES });
+});
+
+export const updateMyEmotes = asyncHandler(async (req, res) => {
+  const equippedEmotes = Array.from(new Set((req.body.equippedEmotes as EmoteId[]))).slice(0, 8);
+  req.user!.equippedEmotes = equippedEmotes;
+  await req.user!.save();
+  await audit(req, 'user.emotes.update', 'User', String(req.user!._id), { equippedEmotes });
+  res.json({ equippedEmotes: req.user!.equippedEmotes });
+});
 
 export const getThemePreference = asyncHandler(async (req, res) => {
   const preference = await ThemePreference.findOne({ userId: req.user!._id }).lean();

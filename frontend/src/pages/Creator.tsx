@@ -14,7 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { CreatorAnalytics, CreatorEarnings } from '../lib/types';
-import { fetchBanks, fetchCreatorAnalytics, fetchCreatorEarnings, requestPayout } from '../lib/endpoints';
+import { createMarketplaceListing, fetchBanks, fetchCreatorAnalytics, fetchCreatorEarnings, fetchMyMarketplaceListings, requestPayout, uploadMarketplaceModel } from '../lib/endpoints';
 import { useAuthStore } from '../store/auth';
 import { toast } from '../store/ui';
 import { gameThumbnail, generatedThumbnail } from '../lib/thumbnail';
@@ -34,7 +34,7 @@ import {
   Tabs,
 } from '../components/ui';
 
-type Tab = 'overview' | 'earnings' | 'payouts';
+type Tab = 'overview' | 'earnings' | 'payouts' | 'marketplace';
 
 const STATUS_TONES: Record<string, 'success' | 'warning' | 'info' | 'neutral' | 'danger'> = {
   available: 'success',
@@ -54,6 +54,14 @@ export default function CreatorPage() {
   const [tab, setTab] = useState<Tab>('overview');
   const [payoutOpen, setPayoutOpen] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
+  const [cosmeticTitle, setCosmeticTitle] = useState('');
+  const [cosmeticDescription, setCosmeticDescription] = useState('');
+  const [cosmeticSlot, setCosmeticSlot] = useState<'eyewear' | 'face' | 'back'>('eyewear');
+  const [cosmeticPrice, setCosmeticPrice] = useState(25);
+  const [cosmeticFile, setCosmeticFile] = useState<File | null>(null);
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [cosmeticBusy, setCosmeticBusy] = useState(false);
+  const [myListings, setMyListings] = useState<Array<Record<string, unknown>>>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +87,24 @@ export default function CreatorPage() {
       })
       .catch((err: Error) => toast.error('Could not refresh dashboard', err.message))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    if (tab === 'marketplace') fetchMyMarketplaceListings().then((data) => setMyListings(data.items)).catch((err: Error) => toast.error('Could not load submissions', err.message));
+  }, [tab]);
+
+  const submitCosmetic = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!cosmeticFile || !rightsConfirmed || !cosmeticTitle.trim()) return;
+    setCosmeticBusy(true);
+    try {
+      const uploaded = await uploadMarketplaceModel(cosmeticFile, cosmeticTitle.trim());
+      await createMarketplaceListing({ assetId: uploaded.id, title: cosmeticTitle.trim(), description: cosmeticDescription.trim(), slot: cosmeticSlot, priceBlox: cosmeticPrice, rightsConfirmed: true });
+      setCosmeticTitle(''); setCosmeticDescription(''); setCosmeticFile(null); setRightsConfirmed(false);
+      const result = await fetchMyMarketplaceListings(); setMyListings(result.items);
+      toast.success('Cosmetic submitted for review');
+    } catch (err) { toast.error('Could not submit cosmetic', err instanceof Error ? err.message : undefined); }
+    finally { setCosmeticBusy(false); }
   };
 
   const upgrade = async () => {
@@ -141,6 +167,7 @@ export default function CreatorPage() {
           { value: 'overview', label: 'Overview' },
           { value: 'earnings', label: 'Earnings' },
           { value: 'payouts', label: 'Payouts' },
+          { value: 'marketplace', label: 'Marketplace' },
         ]}
       />
 
@@ -297,7 +324,7 @@ export default function CreatorPage() {
                         <span className="shrink-0 font-semibold text-gold">{formatNaira(purchase.ngnValue)}</span>
                       </div>
                       <div className="mt-0.5 flex items-center justify-between text-[11px] text-white/35">
-                        <span className="truncate">{purchase.game?.title ?? 'Game'}</span>
+                        <span className="truncate">{purchase.game?.title ?? purchase.listing?.title ?? 'Marketplace item'}</span>
                         <span>{formatNumber(purchase.amount)} Blox</span>
                       </div>
                     </div>
@@ -350,6 +377,23 @@ export default function CreatorPage() {
                 Request payout
               </Button>
             </Card>
+          </div>
+        )}
+
+        {tab === 'marketplace' && (
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,.75fr)]">
+            <Card><h2 className="text-sm font-semibold">Submit an avatar accessory</h2><p className="mt-1 text-xs text-white/40">Upload a GLB model up to 5 MB. Approved items become public marketplace assets. Keep attachment orientation facing forward.</p>
+              <form className="mt-4 space-y-3" onSubmit={(event) => void submitCosmetic(event)}>
+                <Field label="Item name"><Input required minLength={2} maxLength={60} value={cosmeticTitle} onChange={(event) => setCosmeticTitle(event.target.value)} /></Field>
+                <Field label="Description"><Input maxLength={300} value={cosmeticDescription} onChange={(event) => setCosmeticDescription(event.target.value)} /></Field>
+                <Field label="Attachment slot"><Select value={cosmeticSlot} onChange={(event) => setCosmeticSlot(event.target.value as typeof cosmeticSlot)}><option value="eyewear">Eyewear</option><option value="face">Face</option><option value="back">Back</option></Select></Field>
+                <Field label="Price in Blox"><Input type="number" min={1} max={100000} step={1} value={cosmeticPrice} onChange={(event) => setCosmeticPrice(Number(event.target.value))} /></Field>
+                <Field label="GLB model (max 5 MB)"><Input type="file" accept=".glb,model/gltf-binary" required onChange={(event) => setCosmeticFile(event.target.files?.[0] ?? null)} /></Field>
+                <label className="flex items-start gap-2 text-xs text-white/55"><input type="checkbox" checked={rightsConfirmed} onChange={(event) => setRightsConfirmed(event.target.checked)} /><span>I own this model or have permission to sell it, and it contains no abusive or infringing content.</span></label>
+                <Button type="submit" loading={cosmeticBusy} disabled={!cosmeticFile || !rightsConfirmed}>Submit for review</Button>
+              </form>
+            </Card>
+            <Card><h2 className="text-sm font-semibold">Your submissions</h2>{myListings.length ? <div className="mt-3 space-y-2">{myListings.map((item, index) => <div key={String(item._id ?? index)} className="rounded-lg border border-white/10 p-3"><div className="font-medium">{String(item.title ?? 'Cosmetic')}</div><div className="mt-1 text-xs text-white/45">{String(item.status ?? 'pending')} · {String(item.priceBlox ?? 0)} Blox</div>{item.reviewNote ? <div className="mt-2 text-xs text-rose-300">{String(item.reviewNote)}</div> : null}</div>)}</div> : <p className="mt-4 text-sm text-white/40">No submitted cosmetics yet.</p>}</Card>
           </div>
         )}
       </div>

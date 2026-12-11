@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Gamepad2, Search, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import { Check, Gamepad2, MessageCircle, Search, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import type { Friend, FriendRequest, ProfileData } from '../lib/types';
 import {
   acceptFriendRequest,
@@ -137,9 +137,8 @@ export default function FriendsPage() {
                   <Link to={`/profile/${friend.username}`} className="truncate text-sm font-semibold hover:text-accent-300">{friend.displayName}</Link>
                   <div className="truncate text-xs text-white/45">{friend.gameTitle ? `In game · ${friend.gameTitle}` : friend.online ? 'Online' : friend.lastSeenAt ? `Seen ${timeAgo(friend.lastSeenAt)}` : 'Offline'}</div>
                 </div>
-                <Button size="sm" variant="secondary" onClick={() => void invite(friend)} icon={<Gamepad2 className="h-4 w-4" />}>
-                  Invite
-                </Button>
+                {friend.gameSlug && friend.instanceId ? <Link to={`/play/${friend.gameSlug}?instance=${encodeURIComponent(friend.instanceId)}`}><Button size="sm" variant="secondary" icon={<Gamepad2 className="h-4 w-4" />}>Join</Button></Link> : <Button size="sm" variant="secondary" onClick={() => void invite(friend)} icon={<Gamepad2 className="h-4 w-4" />}>Invite</Button>}
+                <Link to={`/messages/${friend.id}`}><Button size="sm" variant="ghost" aria-label={`Message ${friend.displayName}`}><MessageCircle className="h-4 w-4" /></Button></Link>
                 <Button size="sm" variant="ghost" loading={busy === friend.id} onClick={() => void remove(friend)} aria-label={`Remove ${friend.displayName}`}>
                   <UserMinus className="h-4 w-4" />
                 </Button>

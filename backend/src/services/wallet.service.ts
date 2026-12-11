@@ -4,6 +4,8 @@ import { Game } from '../models/Game.js';
 import {
   CreatorEarning,
   GamePurchase,
+  MarketplaceListing,
+  MarketplacePurchase,
   Payment,
   PayoutRequest,
   WalletTransaction,
@@ -386,11 +388,51 @@ export async function purchaseGameItem(input: {
   return { ...result, item, ngnValue, netAmount };
 }
 
+export async function purchaseMarketplaceItem(input: { userId: string; listingId: string }) {
+  const [listing, buyer, settings] = await Promise.all([
+    MarketplaceListing.findOne({ _id: input.listingId, status: 'active' }),
+    User.findById(input.userId),
+    getSettings(),
+  ]);
+  if (!listing) throw ApiError.notFound('Cosmetic is not available');
+  if (!buyer) throw ApiError.notFound('User not found');
+  if (String(listing.creatorId) === input.userId) throw ApiError.forbidden('You cannot buy your own cosmetic');
+  if (buyer.ownedCosmetics.some((id) => String(id) === String(listing._id))) throw ApiError.conflict('You already own this cosmetic');
+  if (!settings) throw ApiError.unavailable('Platform settings unavailable');
+  const ngnValue = Math.round(listing.priceBlox * settings.bloxNgnRate * 100) / 100;
+  const commission = Math.round(ngnValue * settings.commissionRate * 100) / 100;
+  const netAmount = Math.round((ngnValue - commission) * 100) / 100;
+  const reference = `market_${Date.now()}_${shortId()}`;
+  const availableAt = new Date(Date.now() + settings.earningHoldDays * 86400000);
+  const result = await withTransaction(async (session) => {
+    const debit = await applyLedger({ userId: input.userId, amount: -listing.priceBlox, type: 'purchase', reference,
+      description: `Purchased ${listing.title}`, metadata: { listingId: String(listing._id) }, session });
+    const [purchase] = await MarketplacePurchase.create([{
+      buyerId: buyer._id, creatorId: listing.creatorId, listingId: listing._id, itemName: listing.title,
+      amount: listing.priceBlox, ngnValue, transactionId: new mongoose.Types.ObjectId(debit.transactionId),
+    }], { session });
+    await CreatorEarning.create([{
+      creatorId: listing.creatorId, sourceType: 'marketplace_purchase', sourceTransaction: new mongoose.Types.ObjectId(debit.transactionId),
+      purchaseId: purchase._id, grossAmount: listing.priceBlox, grossNgn: ngnValue, platformCommission: commission,
+      netAmount, status: 'pending', availableAt,
+    }], { session });
+    await User.updateOne({ _id: buyer._id, ownedCosmetics: { $ne: listing._id } }, { $addToSet: { ownedCosmetics: listing._id } }, { session });
+    await MarketplaceListing.updateOne({ _id: listing._id, status: 'active' }, { $inc: { sales: 1 } }, { session });
+    return { balance: debit.balance, purchaseId: String(purchase._id) };
+  });
+  await Promise.all([
+    createNotification({ userId: input.userId, type: 'purchase', title: 'Cosmetic purchased', message: `${listing.title} was added to your avatar inventory.`, link: '/avatar' }),
+    createNotification({ userId: String(listing.creatorId), type: 'earnings', title: 'New marketplace sale', message: `${buyer.username} bought ${listing.title}. You earned ₦${netAmount.toLocaleString()}.`, link: '/creator' }),
+  ]).catch(() => undefined);
+  return { ...result, listing, ngnValue, netAmount };
+}
+
 export async function getCreatorEarnings(creatorId: string) {
-  const [settings, earnings, purchases, payouts] = await Promise.all([
+  const [settings, earnings, purchases, marketplacePurchases, payouts] = await Promise.all([
     getSettings(),
     CreatorEarning.find({ creatorId }).sort({ createdAt: -1 }).limit(100).lean(),
     GamePurchase.find({ creatorId }).sort({ createdAt: -1 }).limit(20).populate('gameId', 'title slug').lean(),
+    MarketplacePurchase.find({ creatorId }).sort({ createdAt: -1 }).limit(20).populate('listingId', 'title').lean(),
     PayoutRequest.find({ creatorId }).sort({ createdAt: -1 }).limit(20).lean(),
   ]);
   const sum = (status: string) =>
@@ -410,7 +452,8 @@ export async function getCreatorEarnings(creatorId: string) {
     },
     earnings: earnings.map((e) => ({
       id: String(e._id),
-      gameId: String(e.gameId),
+      gameId: e.gameId ? String(e.gameId) : null,
+      sourceType: e.sourceType,
       grossAmount: e.grossAmount,
       grossNgn: e.grossNgn,
       platformCommission: e.platformCommission,
@@ -418,14 +461,21 @@ export async function getCreatorEarnings(creatorId: string) {
       status: e.status,
       createdAt: e.createdAt,
     })),
-    purchases: purchases.map((p) => ({
+    purchases: [
+      ...purchases.map((p) => ({
       id: String(p._id),
       itemName: p.itemName,
       amount: p.amount,
       ngnValue: p.ngnValue,
       game: p.gameId,
       createdAt: p.createdAt,
-    })),
+      sourceType: 'game_purchase',
+      })),
+      ...marketplacePurchases.map((p) => ({
+        id: String(p._id), itemName: p.itemName, amount: p.amount, ngnValue: p.ngnValue, game: null,
+        listing: p.listingId, sourceType: 'marketplace_purchase', createdAt: p.createdAt,
+      })),
+    ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 20),
     payouts: payouts.map((p) => ({
       id: String(p._id),
       amountNgn: p.amountNgn,

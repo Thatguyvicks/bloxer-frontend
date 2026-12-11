@@ -1,6 +1,7 @@
 /**
  * Types shared between the Bloxer API, game server, studio and player.
  */
+import type { AvatarConfig, EmoteId } from './avatar.js';
 
 export type Role = 'player' | 'creator' | 'moderator' | 'administrator';
 export type GameStatus = 'draft' | 'published' | 'unpublished' | 'removed';
@@ -322,6 +323,8 @@ export interface PlayerNetState {
   username: string;
   displayName: string;
   avatar?: string;
+  avatarConfig?: AvatarConfig;
+  emoteId?: EmoteId;
   position: Vec3;
   rotationY: number;
   animation: 'idle' | 'walk' | 'run' | 'jump';

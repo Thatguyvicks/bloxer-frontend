@@ -111,6 +111,9 @@ export function attachGameServer(
     socket.on(SOCKET_EVENTS.MOVE, (payload) => {
       instance.updateMovement(socket.id, payload ?? {});
     });
+    socket.on(SOCKET_EVENTS.EMOTE, (payload) => {
+      instance.handleEmote(socket.id, payload?.emoteId);
+    });
     socket.on(SOCKET_EVENTS.CHAT, (payload) => {
       instance.handleChat(socket.id, typeof payload === 'string' ? payload : payload?.message);
     });

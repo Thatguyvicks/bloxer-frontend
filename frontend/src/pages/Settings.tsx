@@ -21,8 +21,7 @@ import {
 import { useAuthStore } from '../store/auth';
 import { useResourcesStore, formatBytes } from '../store/resources';
 import { toast } from '../store/ui';
-import { assetUrl, platform } from '../lib/session';
-import { KENNEY_ASSETS } from '@bloxer/shared';
+import { platform } from '../lib/session';
 import { Avatar, Badge, Button, Card, Progress } from '../components/ui';
 import { THEME_META, THEME_NAMES, useThemeStore } from '../store/theme';
 import { getGraphicsPreference, getGraphicsProfile, setGraphicsPreference, type GraphicsQuality } from '../lib/graphics';
@@ -52,7 +51,6 @@ export default function SettingsPage() {
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(() => getGraphicsPreference());
   const controls = useControlStore();
-  const characters = KENNEY_ASSETS.filter((asset) => asset.type === 'character');
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -178,32 +176,9 @@ export default function SettingsPage() {
             ))}
           </div>
           <div className="mt-4 border-t border-white/[0.06] pt-4">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm text-white/70">Character</span>
-              <span className="text-xs text-white/40">Shown in third-person games</span>
-            </div>
-            <div className="flex gap-2 overflow-x-auto pb-1 thin-scroll">
-              <button
-                type="button"
-                onClick={() => controls.update({ characterId: '' })}
-                className={`flex h-20 w-16 shrink-0 flex-col items-center justify-center rounded-md border text-[10px] font-semibold transition ${!controls.characterId ? 'border-accent ring-1 ring-accent/30' : 'border-white/10 hover:border-white/25'}`}
-              >
-                <span className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-accent-600 to-ink-800 text-base">?</span>
-                Auto
-              </button>
-              {characters.map((character) => (
-                <button
-                  key={character.id}
-                  type="button"
-                  onClick={() => controls.update({ characterId: character.id })}
-                  className={`relative h-20 w-16 shrink-0 overflow-hidden rounded-md border transition ${controls.characterId === character.id ? 'border-accent ring-1 ring-accent/30' : 'border-white/10 hover:border-white/25'}`}
-                  title={character.name}
-                >
-                  {character.thumbnail && <img src={assetUrl(character.thumbnail)} alt={character.name} loading="lazy" className="h-full w-full object-cover" />}
-                  <span className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-1 py-0.5 text-[9px] text-white/80">{character.name.replace(/^Character /i, '')}</span>
-                </button>
-              ))}
-            </div>
+            <div className="mb-2 text-sm text-white/70">Universal avatar</div>
+            <p className="mb-3 text-xs text-white/45">Customize the character that appears across your games and Studio previews.</p>
+            <Link to="/avatar"><Button variant="secondary" size="sm">Open Avatar Editor</Button></Link>
           </div>
         </Card>
 

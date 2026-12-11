@@ -51,6 +51,7 @@ import { useAuthStore } from '../store/auth';
 import { toast } from '../store/ui';
 import { assetUrl } from '../lib/session';
 import AITokenAdminPanel from './admin/AITokenAdminPanel';
+import MarketplaceReviewPanel from './admin/MarketplaceReviewPanel';
 import { formatNaira, formatNumber, timeAgo } from '../lib/format';
 import {
   Badge,
@@ -68,7 +69,7 @@ import {
   Toggle,
 } from '../components/ui';
 
-type Tab = 'overview' | 'users' | 'games' | 'reports' | 'payouts' | 'servers' | 'settings' | 'ai' | 'promos';
+type Tab = 'overview' | 'users' | 'games' | 'reports' | 'payouts' | 'servers' | 'settings' | 'ai' | 'promos' | 'marketplace';
 
 interface ConfirmState {
   title: string;
@@ -377,6 +378,7 @@ export default function AdminPage() {
     ...(isAdmin ? [{ id: 'settings' as Tab, label: 'Settings' }] : []),
     ...(isAdmin ? [{ id: 'ai' as Tab, label: 'AI & Tokens' }] : []),
     ...(isAdmin ? [{ id: 'promos' as Tab, label: 'Events' }] : []),
+    ...(isAdmin ? [{ id: 'marketplace' as Tab, label: 'Marketplace review' }] : []),
   ];
 
   if (loading) return <PageLoader label="Loading admin dashboard…" />;
@@ -448,6 +450,7 @@ export default function AdminPage() {
         )}
 
         {tab === 'ai' && isAdmin && <AITokenAdminPanel />}
+        {tab === 'marketplace' && isAdmin && <MarketplaceReviewPanel />}
 
         {tab === 'users' && (
           <div className="space-y-3">

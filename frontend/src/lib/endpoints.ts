@@ -1,5 +1,6 @@
-import type { GameCardDTO, Paginated } from '@bloxer/shared';
+import type { AvatarConfig, EmoteId, GameCardDTO, Paginated } from '@bloxer/shared';
 import { api } from './api';
+import { API_URL, getAccessToken } from './session';
 import type {
   AdminGame,
   AdminOverview,
@@ -11,6 +12,8 @@ import type {
   AuthConfig,
   CreatorAnalytics,
   CreatorEarnings,
+  ConversationDTO,
+  DirectMessageDTO,
   Friend,
   FriendRequest,
   GameDetail,
@@ -111,6 +114,33 @@ export function fetchProfile(username: string): Promise<ProfileData> {
   return api(`/users/${encodeURIComponent(username)}`);
 }
 
+export function fetchMyAvatar(): Promise<AvatarConfig> {
+  return api('/users/me/avatar');
+}
+
+export function updateMyAvatar(avatarConfig: AvatarConfig): Promise<{ avatarConfig: AvatarConfig }> {
+  return api('/users/me/avatar', { method: 'PUT', body: avatarConfig });
+}
+
+export interface MarketplaceItemDTO { id: string; title: string; description: string; slot: 'eyewear' | 'face' | 'back'; priceBlox: number; sales: number; owned?: boolean; asset: { storageUrl: string; thumbnail?: string } | null; creator: { username: string; displayName?: string } | null; }
+export function fetchMarketplace(): Promise<{ items: MarketplaceItemDTO[] }> { return api('/marketplace'); }
+export function buyMarketplaceItem(id: string): Promise<{ balance: number }> { return api(`/marketplace/${id}/purchase`, { method: 'POST' }); }
+export function fetchMyMarketplaceListings(): Promise<{ items: Array<Record<string, unknown>> }> { return api('/marketplace/mine'); }
+export function createMarketplaceListing(body: { assetId: string; title: string; description: string; slot: 'eyewear' | 'face' | 'back'; priceBlox: number; rightsConfirmed: true }): Promise<unknown> { return api('/marketplace', { method: 'POST', body }); }
+export interface PendingMarketplaceListing { _id: string; title: string; description: string; slot: string; priceBlox: number; createdAt: string; creatorId?: { username: string }; assetId?: { name: string; storageUrl: string; fileSize: number }; }
+export function fetchPendingMarketplaceListings(): Promise<{ items: PendingMarketplaceListing[] }> { return api('/admin/marketplace/pending'); }
+export function reviewMarketplaceListing(id: string, status: 'active' | 'rejected', reviewNote: string): Promise<unknown> { return api(`/admin/marketplace/${id}`, { method: 'PATCH', body: { status, reviewNote } }); }
+export async function fetchMarketplaceReviewModel(id: string): Promise<Blob> {
+  const token = getAccessToken();
+  const response = await fetch(`${API_URL}/api/admin/marketplace/${id}/model`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: 'include' });
+  if (!response.ok) throw new Error(`Model preview request failed (${response.status})`);
+  return response.blob();
+}
+
+export function updateMyEmotes(equippedEmotes: EmoteId[]): Promise<{ equippedEmotes: EmoteId[] }> {
+  return api('/users/me/emotes', { method: 'PUT', body: { equippedEmotes } });
+}
+
 export function updateProfile(body: { username?: string; displayName?: string; bio?: string; avatar?: string }): Promise<Record<string, unknown>> {
   return api('/users/profile', { method: 'PATCH', body });
 }
@@ -159,6 +189,18 @@ export function fetchFriendRequests(): Promise<{ incoming: FriendRequest[]; outg
   return api('/social/friends/requests');
 }
 
+export function fetchConversations(): Promise<{ items: ConversationDTO[] }> {
+  return api('/social/messages');
+}
+
+export function fetchDirectMessages(friendId: string): Promise<{ friend: ConversationDTO['friend']; items: DirectMessageDTO[] }> {
+  return api(`/social/messages/${encodeURIComponent(friendId)}`);
+}
+
+export function sendDirectMessage(friendId: string, body: string): Promise<DirectMessageDTO> {
+  return api(`/social/messages/${encodeURIComponent(friendId)}`, { method: 'POST', body: { body } });
+}
+
 export function sendFriendRequest(userId: string): Promise<{ ok: boolean }> {
   return api('/social/friends/request', { method: 'POST', body: { userId } });
 }
@@ -173,6 +215,10 @@ export function rejectFriendRequest(id: string): Promise<{ ok: boolean }> {
 
 export function removeFriend(id: string): Promise<{ ok: boolean }> {
   return api(`/social/friends/${id}`, { method: 'DELETE' });
+}
+
+export function reportUser(reportedUserId: string, reason: 'inappropriate' | 'copyright' | 'scam' | 'harassment' | 'broken' | 'other', description: string): Promise<{ ok: boolean }> {
+  return api('/social/reports', { method: 'POST', body: { reportedUserId, reason, description } });
 }
 
 /* ----------------------------- wallet ----------------------------- */
@@ -423,6 +469,13 @@ export function uploadAsset(file: File, body: { name: string; assetType: string;
   form.append('assetType', body.assetType);
   if (body.category) form.append('category', body.category);
   return api('/assets/upload', { method: 'POST', body: form, formData: true });
+}
+
+export function uploadMarketplaceModel(file: File, name: string): Promise<{ id: string; url: string; name: string; mimeType: string; size: number }> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('name', name);
+  return api('/assets/marketplace-upload', { method: 'POST', body: form, formData: true });
 }
 
 /* ----------------------------- auth config ----------------------------- */

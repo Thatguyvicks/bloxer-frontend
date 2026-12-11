@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import { DEFAULT_AVATAR_CONFIG } from '@bloxer/shared';
 
 export function newId(): string {
   return randomUUID();
@@ -60,6 +61,7 @@ export function publicUserShape(user: Record<string, unknown>) {
     displayName: user.displayName,
     bio: user.bio ?? '',
     avatar: user.avatar ?? '',
+    avatarConfig: user.avatarConfig ?? DEFAULT_AVATAR_CONFIG,
     role: user.role,
     followers: Array.isArray(user.followers) ? user.followers.length : (user.followers as number) ?? 0,
     following: Array.isArray(user.following) ? user.following.length : (user.following as number) ?? 0,

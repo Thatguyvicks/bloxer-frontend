@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express';
 import { getEnv } from '../config/env.js';
+import { DEFAULT_AVATAR_CONFIG } from '@bloxer/shared';
+import { DEFAULT_EQUIPPED_EMOTES } from '@bloxer/shared';
 import {
   consumeExchangeCode,
   createExchangeCode,
@@ -55,6 +57,8 @@ function safeAuthUser(user: Awaited<ReturnType<typeof findOrCreateGoogleUser>>) 
     displayName: user.displayName,
     email: user.email,
     avatar: user.avatar,
+    avatarConfig: user.avatarConfig ?? DEFAULT_AVATAR_CONFIG,
+    equippedEmotes: user.equippedEmotes ?? DEFAULT_EQUIPPED_EMOTES,
     bio: user.bio,
     role: user.role,
     walletBalance: user.walletBalance,

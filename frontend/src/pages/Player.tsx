@@ -12,6 +12,7 @@ import {
   Flag,
   Gauge,
   Heart,
+  Laugh,
   LogOut,
   MessageSquare,
   Package,
@@ -28,9 +29,9 @@ import {
   Zap,
 } from 'lucide-react';
 import type { PlayerNetState, SceneData, SceneObject } from '@bloxer/shared';
-import { normalizeKenneyScene, SOCKET_EVENTS } from '@bloxer/shared';
+import { EMOTE_IDS, EMOTE_LABELS, normalizeKenneyScene, SOCKET_EVENTS, type EmoteId } from '@bloxer/shared';
 import type { GameDetail, JoinResult } from '../lib/types';
-import { fetchGame, joinGame, leaveGame } from '../lib/endpoints';
+import { fetchGame, joinGame, leaveGame, reportUser } from '../lib/endpoints';
 import { ApiError } from '../lib/api';
 import { getGraphicsPreference, getGraphicsProfile, type GraphicsQuality } from '../lib/graphics';
 import { useAuthStore } from '../store/auth';
@@ -43,7 +44,7 @@ import { GENRES, getGameplay, isCheckpoint } from '../player/gameplay';
 import { useGameRuntime, currentWeaponLabel } from '../player/runtime';
 import { useControlStore } from '../store/controls';
 import { playSfx, setSfxMuted } from '../player/audio';
-import { Badge, Button, Spinner } from '../components/ui';
+import { Badge, Button, Modal, Select, Spinner, Textarea } from '../components/ui';
 import { lockGameOrientation, unlockGameOrientation } from '../lib/gameOrientation';
 
 interface JoinPayload {
@@ -107,6 +108,11 @@ export default function PlayerPage() {
   const [chat, setChat] = useState<ChatEntry[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatReport, setChatReport] = useState<ChatEntry | null>(null);
+  const [chatReportReason, setChatReportReason] = useState<'inappropriate' | 'copyright' | 'scam' | 'harassment' | 'other'>('harassment');
+  const [chatReportNote, setChatReportNote] = useState('');
+  const [reportingChat, setReportingChat] = useState(false);
+  const [emoteWheelOpen, setEmoteWheelOpen] = useState(false);
   const [scoreOpen, setScoreOpen] = useState(false);
   const [webglLost, setWebglLost] = useState(false);
   const [graphicsPreference, setGraphicsPreference] = useState<GraphicsQuality>(() => getGraphicsPreference());
@@ -152,6 +158,15 @@ export default function PlayerPage() {
     const onGraphicsChange = (event: Event) => setGraphicsPreference((event as CustomEvent<GraphicsQuality>).detail);
     window.addEventListener('bloxer:graphics-quality', onGraphicsChange);
     return () => window.removeEventListener('bloxer:graphics-quality', onGraphicsChange);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'b' || event.repeat || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      setEmoteWheelOpen((open) => !open);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   const doLeave = useCallback(async () => {
@@ -427,6 +442,23 @@ export default function PlayerPage() {
     setChatInput('');
   };
 
+  const submitChatReport = async () => {
+    if (!chatReport || chatReport.userId === 'system') return;
+    setReportingChat(true);
+    try {
+      const description = [`In-game message from @${chatReport.username}: “${chatReport.message}”`, chatReportNote.trim()].filter(Boolean).join('\n').slice(0, 1000);
+      await reportUser(chatReport.userId, chatReportReason, description);
+      toast.success('Chat report submitted', 'Moderators can review the reported message and player.');
+      setChatReport(null); setChatReportNote('');
+    } catch (err) { toast.error('Could not submit chat report', err instanceof Error ? err.message : undefined); }
+    finally { setReportingChat(false); }
+  };
+
+  const triggerEmote = (emoteId: EmoteId) => {
+    socketRef.current?.emit(SOCKET_EVENTS.EMOTE, { emoteId });
+    setEmoteWheelOpen(false);
+  };
+
   const collect = useCallback((objectId: string) => {
     socketRef.current?.emit(SOCKET_EVENTS.EVENT, { type: 'collect', objectId });
     setCollected((current) => new Set(current).add(objectId));
@@ -646,6 +678,9 @@ export default function PlayerPage() {
             scene={scene}
             socket={socketRef.current}
             selfId={selfId}
+            avatarConfig={players.find((player) => player.userId === selfId)?.avatarConfig ?? user?.avatarConfig}
+            serverPosition={players.find((player) => player.userId === selfId)?.position}
+            emoteId={players.find((player) => player.userId === selfId)?.emoteId}
             collected={collected}
             onCollect={collect}
             onInteract={interact}
@@ -813,12 +848,7 @@ export default function PlayerPage() {
             <span className="flex items-center gap-1.5"><MessageSquare className="h-3.5 w-3.5" /> Chat</span>
           </div>
           <div className="h-32 overflow-y-auto border border-white/10 bg-black/40 p-2 text-xs thin-scroll backdrop-blur">
-            {chat.map((entry, index) => (
-              <div key={`${entry.at}-${index}`} className="mb-1 break-words leading-relaxed">
-                <span className={entry.system ? 'text-aqua' : 'font-semibold text-accent-300'}>{entry.username}</span>
-                <span className="text-white/70"> {entry.message}</span>
-              </div>
-            ))}
+            {chat.map((entry, index) => <ChatLine key={`${entry.at}-${index}`} entry={entry} canReport={!entry.system && entry.userId !== user?.id} onReport={() => setChatReport(entry)} />)}
             <div ref={chatEndRef} />
           </div>
           <form onSubmit={sendChat} className="flex gap-1.5 rounded-b-md border border-t-0 border-white/10 bg-black/50 p-1.5 backdrop-blur">
@@ -842,10 +872,13 @@ export default function PlayerPage() {
           layout={layout}
           is2DGame={is2DGame}
           onChat={() => setChatOpen(true)}
+          onEmotes={() => setEmoteWheelOpen((open) => !open)}
           onPanel={() => setPanel((value) => (value ? null : 'shop'))}
           weaponCount={weapons.length}
         />
       )}
+
+      {status === 'playing' && <EmoteWheel open={emoteWheelOpen} emotes={user?.equippedEmotes ?? []} onToggle={() => setEmoteWheelOpen((open) => !open)} onClose={() => setEmoteWheelOpen(false)} onSelect={triggerEmote} />}
 
       {/* Panels */}
       {panel && (
@@ -998,12 +1031,7 @@ export default function PlayerPage() {
               <button onClick={() => setChatOpen(false)} aria-label="Close chat"><X className="h-5 w-5 text-white/50" /></button>
             </div>
             <div className="mb-2 h-52 overflow-y-auto rounded-md bg-black/30 p-2 text-xs thin-scroll">
-              {chat.map((entry, index) => (
-                <div key={`${entry.at}-${index}`} className="mb-1 break-words">
-                  <span className={entry.system ? 'text-aqua' : 'font-semibold text-accent-300'}>{entry.username}</span>
-                  <span className="text-white/70"> {entry.message}</span>
-                </div>
-              ))}
+              {chat.map((entry, index) => <ChatLine key={`${entry.at}-${index}`} entry={entry} canReport={!entry.system && entry.userId !== user?.id} onReport={() => setChatReport(entry)} />)}
               <div ref={chatEndRef} />
             </div>
             <form onSubmit={(event) => { sendChat(event); setChatOpen(false); }} className="flex gap-2">
@@ -1052,8 +1080,18 @@ export default function PlayerPage() {
         <span className="flex items-center gap-1"><Flag className="h-3 w-3" /> {matchesMobile ? 'Touch controls' : 'Keyboard + mouse'}</span>
         <span>{genreDef.desktop.slice(0, 3).join(' · ')}</span>
       </div>
+      <Modal open={Boolean(chatReport)} onClose={() => setChatReport(null)} title="Report chat message" description={chatReport ? `Report @${chatReport.username} for a message in ${game?.title ?? 'this game'}.` : undefined} footer={<><Button variant="ghost" onClick={() => setChatReport(null)}>Cancel</Button><Button loading={reportingChat} onClick={() => void submitChatReport()}>Submit report</Button></>}>
+        {chatReport && <div className="space-y-3"><blockquote className="rounded-lg border border-white/10 bg-white/[.03] p-3 text-sm text-white/65">“{chatReport.message}”</blockquote><label className="block space-y-1 text-xs font-medium text-white/60"><span>Reason</span><Select value={chatReportReason} onChange={(event) => setChatReportReason(event.target.value as typeof chatReportReason)}><option value="harassment">Harassment</option><option value="inappropriate">Inappropriate content</option><option value="scam">Scam or spam</option><option value="copyright">Copyright</option><option value="other">Other</option></Select></label><label className="block space-y-1 text-xs font-medium text-white/60"><span>Additional details</span><Textarea rows={3} maxLength={700} value={chatReportNote} onChange={(event) => setChatReportNote(event.target.value)} placeholder="Add context for the moderators" /></label></div>}
+      </Modal>
     </div>
   );
+}
+
+function ChatLine({ entry, canReport, onReport }: { entry: ChatEntry; canReport: boolean; onReport: () => void }) {
+  return <div className="group mb-1 flex items-start gap-1 break-words leading-relaxed">
+    <span className="min-w-0 flex-1"><span className={entry.system ? 'text-aqua' : 'font-semibold text-accent-300'}>{entry.username}</span><span className="text-white/70"> {entry.message}</span></span>
+    {canReport && <button type="button" aria-label={`Report ${entry.username}'s message`} title="Report message" onClick={onReport} className="shrink-0 rounded px-1 text-white/30 opacity-100 hover:text-rose-300 sm:opacity-0 sm:group-hover:opacity-100"><Flag className="h-3 w-3" /></button>}
+  </div>;
 }
 
 function LookZone() {
@@ -1092,12 +1130,14 @@ function MobileControls({
   layout,
   is2DGame,
   onChat,
+  onEmotes,
   onPanel,
   weaponCount,
 }: {
   layout: 'platformer' | 'shooter' | 'racing' | 'adventure' | 'builder';
   is2DGame: boolean;
   onChat: () => void;
+  onEmotes: () => void;
   onPanel: () => void;
   weaponCount: number;
 }) {
@@ -1115,6 +1155,7 @@ function MobileControls({
       <div className="flex max-w-[58vw] flex-col items-end gap-1.5" style={{ opacity: controlOpacity }}>
         <div className="flex items-center gap-2">
           <ActionButton label="Chat" onPress={onChat} small><MessageSquare className="h-5 w-5" /></ActionButton>
+          <ActionButton label="Emotes" onPress={onEmotes} small><Laugh className="h-5 w-5" /></ActionButton>
           {layout === 'builder' && <ActionButton label="Shop" onPress={onPanel} small><ShoppingBag className="h-5 w-5" /></ActionButton>}
           {layout === 'racing' && <ActionButton label="Camera" onPress={() => usePlayerInput.getState().toggleCamera()} small><Car className="h-5 w-5" /></ActionButton>}
         </div>
@@ -1224,6 +1265,23 @@ function ActionButton({
     >
       {children}
     </button>
+  );
+}
+
+function EmoteWheel({ open, emotes, onToggle, onClose, onSelect }: { open: boolean; emotes: EmoteId[]; onToggle: () => void; onClose: () => void; onSelect: (emoteId: EmoteId) => void }) {
+  const available = emotes.filter((emote): emote is EmoteId => (EMOTE_IDS as readonly string[]).includes(emote)).slice(0, 8);
+  return (
+    <>
+      <button type="button" className="absolute bottom-4 right-4 z-30 hidden h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/80 shadow-lg backdrop-blur hover:bg-black/75 md:flex" onClick={onToggle} aria-label="Toggle emotes" title="Emotes · B"><Laugh className="h-5 w-5" /></button>
+      {open && <div className="absolute bottom-32 right-2 z-40 h-52 w-52 rounded-full border border-white/15 bg-black/80 shadow-2xl backdrop-blur-xl md:bottom-20 md:right-4">
+        <div className="absolute left-1/2 top-1/2 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white/55"><Laugh className="h-5 w-5" /></div>
+        {available.map((emote, index) => {
+          const angle = (-90 + index * (360 / available.length)) * Math.PI / 180;
+          return <button type="button" key={emote} title={EMOTE_LABELS[emote]} aria-label={EMOTE_LABELS[emote]} onClick={() => onSelect(emote)} className="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-ink-800 px-1 text-center text-[9px] font-semibold text-white/80 hover:border-accent hover:bg-accent/25" style={{ left: `${50 + Math.cos(angle) * 36}%`, top: `${50 + Math.sin(angle) * 36}%` }}>{EMOTE_LABELS[emote]}</button>;
+        })}
+        {!available.length && <button type="button" onClick={onClose} className="absolute inset-x-6 bottom-5 text-center text-[10px] text-white/55">Equip emotes in Avatar settings</button>}
+      </div>}
+    </>
   );
 }
 

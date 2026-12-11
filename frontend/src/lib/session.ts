@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
+import type { AvatarConfig, EmoteId } from '@bloxer/shared';
 
 export const isNative = () => Capacitor.isNativePlatform();
 
@@ -57,6 +58,8 @@ export interface SessionUser {
   displayName: string;
   email: string;
   avatar?: string;
+  avatarConfig: AvatarConfig;
+  equippedEmotes: EmoteId[];
   bio: string;
   role: 'player' | 'creator' | 'moderator' | 'administrator';
   walletBalance: number;

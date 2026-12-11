@@ -14,6 +14,7 @@ import creatorRoutes from './routes/creator.routes.js';
 import socialRoutes from './routes/social.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import aiRoutes from './routes/ai.routes.js';
+import marketplaceRoutes from './routes/marketplace.routes.js';
 import { paystackWebhook } from './controllers/wallet.controller.js';
 import { errorHandler, notFoundHandler } from './utils/http.js';
 import { apiLimiter } from './middleware/rateLimit.js';
@@ -123,6 +124,7 @@ export function createApp() {
   app.use('/api/social', socialRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/ai', aiRoutes);
+  app.use('/api/marketplace', marketplaceRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

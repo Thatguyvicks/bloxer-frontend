@@ -11,6 +11,7 @@ export interface IAsset {
   version: number;
   permissions: 'platform' | 'public' | 'private';
   ownerId?: Types.ObjectId;
+  privateStorageKey?: string;
   mimeType: string;
   essential: boolean;
   tags: string[];
@@ -35,6 +36,7 @@ const assetSchema = new Schema<IAsset>(
     version: { type: Number, default: 1 },
     permissions: { type: String, enum: ['platform', 'public', 'private'], default: 'platform', index: true },
     ownerId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+    privateStorageKey: { type: String, select: false },
     mimeType: { type: String, default: 'application/octet-stream' },
     essential: { type: Boolean, default: false },
     tags: { type: [String], default: [] },

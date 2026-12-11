@@ -15,6 +15,7 @@ export interface INotification {
     | 'friend_request'
     | 'friend_accept'
     | 'game_invite'
+    | 'direct_message'
     | 'announcement'
     | 'moderation';
   title: string;
@@ -38,6 +39,7 @@ const notificationSchema = new Schema<INotification>(
         'friend_request',
         'friend_accept',
         'game_invite',
+        'direct_message',
         'announcement',
         'moderation',
       ],
@@ -73,6 +75,24 @@ const friendshipSchema = new Schema<IFriendship>(
   { timestamps: true },
 );
 export const Friendship = model<IFriendship>('Friendship', friendshipSchema);
+
+export interface IDirectMessage {
+  _id: Types.ObjectId;
+  senderId: Types.ObjectId;
+  recipientId: Types.ObjectId;
+  body: string;
+  readAt?: Date;
+  createdAt: Date;
+}
+const directMessageSchema = new Schema<IDirectMessage>({
+  senderId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  recipientId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  body: { type: String, required: true, trim: true, maxlength: 1000 },
+  readAt: Date,
+}, { timestamps: { createdAt: true, updatedAt: false } });
+directMessageSchema.index({ senderId: 1, recipientId: 1, createdAt: -1 });
+directMessageSchema.index({ recipientId: 1, readAt: 1, createdAt: -1 });
+export const DirectMessage = model<IDirectMessage>('DirectMessage', directMessageSchema);
 
 export interface IReport {
   _id: Types.ObjectId;

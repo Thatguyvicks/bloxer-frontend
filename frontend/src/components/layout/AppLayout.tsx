@@ -3,12 +3,14 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { motion } from 'framer-motion';
 import {
   Bell,
+  UserRound,
   Compass,
   Gamepad2,
   Home,
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageCircle,
   Plus,
   Search,
   Settings,
@@ -18,6 +20,7 @@ import {
   Wallet,
   X,
   Coins,
+  ShoppingBag,
 } from 'lucide-react';
 import { io, type Socket } from 'socket.io-client';
 import { useAuthStore } from '../../store/auth';
@@ -69,6 +72,7 @@ export function AppLayout() {
     let socket: Socket | null = null;
     let cancelled = false;
     let delay = 1000;
+    let presenceTimer: number | null = null;
 
     const connect = async () => {
       const { getAccessToken } = await import('../../lib/session');
@@ -82,9 +86,12 @@ export function AppLayout() {
       socketRef.current = socket;
       socket.on('connect', () => {
         delay = 1000;
+        if (presenceTimer !== null) window.clearInterval(presenceTimer);
+        presenceTimer = window.setInterval(() => { if (socket?.connected) socket.emit('presence:heartbeat'); }, 30_000);
       });
-      socket.on('notification', (payload: { title: string; message?: string; link?: string }) => {
+      socket.on('notification', (payload: { type?: string; title: string; message?: string; link?: string }) => {
         setNotificationCount(useUiStore.getState().notificationCount + 1);
+        if (payload.type === 'direct_message') window.dispatchEvent(new CustomEvent('bloxer:direct-message', { detail: { link: payload.link } }));
         toast.info(payload.title, payload.message);
       });
       socket.on('connect_error', () => {
@@ -99,6 +106,7 @@ export function AppLayout() {
     void connect();
     return () => {
       cancelled = true;
+      if (presenceTimer !== null) window.clearInterval(presenceTimer);
       socket?.disconnect();
       socketRef.current = null;
     };
@@ -109,12 +117,15 @@ export function AppLayout() {
   const primary: NavItem[] = [
     { to: '/', label: 'Home', icon: Home, end: true },
     { to: '/discover', label: 'Discover', icon: Compass },
+    { to: '/avatar', label: 'Avatar', icon: UserRound },
+    { to: '/marketplace', label: 'Marketplace', icon: ShoppingBag },
     { to: '/studio', label: 'Create', icon: Gamepad2 },
     { to: '/wallet', label: 'Wallet', icon: Wallet },
   ];
 
   const secondary: NavItem[] = [
     { to: '/friends', label: 'Friends', icon: Users },
+    { to: '/messages', label: 'Messages', icon: MessageCircle },
     { to: '/notifications', label: 'Notifications', icon: Bell, badge: notificationCount },
     { to: '/creator', label: 'Creator Hub', icon: LayoutDashboard },
     { to: `/profile/${user.username}`, label: 'Profile', icon: User },
@@ -284,10 +295,11 @@ export function AppLayout() {
 
       {/* Mobile bottom nav */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-ink-900/95 backdrop-blur-xl lg:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-5">
+        <div className="mx-auto grid max-w-lg grid-cols-6">
           {[
             { to: '/', label: 'Home', icon: Home, end: true },
             { to: '/discover', label: 'Discover', icon: Compass },
+            { to: '/avatar', label: 'Avatar', icon: UserRound },
             { to: '/studio', label: 'Create', icon: Plus },
             { to: '/friends', label: 'Friends', icon: Users },
             { to: `/profile/${user.username}`, label: 'Profile', icon: User },

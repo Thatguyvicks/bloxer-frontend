@@ -1,11 +1,64 @@
 import mongoose from 'mongoose';
-import { Notification, Friendship, Report } from '../models/Social.js';
+import { Notification, Friendship, Report, DirectMessage } from '../models/Social.js';
 import { User } from '../models/User.js';
 import { Game } from '../models/Game.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
 import { createNotification } from '../services/notifications.service.js';
 import { audit } from '../utils/audit.js';
 import { GameSession } from '../models/Server.js';
+
+async function requireMessagingFriend(viewerId: string, friendId: string) {
+  if (!mongoose.Types.ObjectId.isValid(friendId)) throw ApiError.badRequest('Invalid player id');
+  if (viewerId === friendId) throw ApiError.badRequest('You cannot message yourself');
+  const viewer = await User.findById(viewerId).select('friends blockedUsers').lean();
+  if (!viewer || !viewer.friends.some((id) => String(id) === friendId)) throw ApiError.forbidden('Direct messages are available between friends');
+  const friend = await User.findById(friendId).select('_id username displayName avatar blockedUsers status').lean();
+  if (!friend || friend.status !== 'active') throw ApiError.notFound('Player not found');
+  if (viewer.blockedUsers.some((id) => String(id) === friendId) || friend.blockedUsers.some((id) => String(id) === viewerId)) {
+    throw ApiError.forbidden('Messaging is unavailable for this player');
+  }
+  return friend;
+}
+
+export const listConversations = asyncHandler(async (req, res) => {
+  const viewerId = new mongoose.Types.ObjectId(String(req.user!._id));
+  const friendIds = req.user!.friends.map((id) => new mongoose.Types.ObjectId(String(id)));
+  if (!friendIds.length) return res.json({ items: [] });
+  const [latestMessages, friends] = await Promise.all([
+    DirectMessage.aggregate([
+      { $match: { $or: [{ senderId: viewerId, recipientId: { $in: friendIds } }, { recipientId: viewerId, senderId: { $in: friendIds } }] } },
+      { $sort: { createdAt: -1 } },
+      { $group: { _id: { $cond: [{ $eq: ['$senderId', viewerId] }, '$recipientId', '$senderId'] }, latest: { $first: '$$ROOT' } } },
+      { $sort: { 'latest.createdAt': -1 } },
+    ]),
+    User.find({ _id: { $in: friendIds } }).select('username displayName avatar').lean(),
+  ]);
+  const byId = new Map(friends.map((friend) => [String(friend._id), friend]));
+  const latestByFriend = new Map(latestMessages.map((item) => [String(item._id), item.latest as { body: string; senderId: mongoose.Types.ObjectId; createdAt: Date; readAt?: Date }]));
+  const items = friends.map((friend) => {
+    const latest = latestByFriend.get(String(friend._id));
+    return { friend: { id: String(friend._id), username: friend.username, displayName: friend.displayName, avatar: friend.avatar }, latest: latest ? { body: latest.body, mine: String(latest.senderId) === String(viewerId), createdAt: latest.createdAt, read: Boolean(latest.readAt) } : null };
+  }).sort((a, b) => (b.latest?.createdAt.getTime() ?? 0) - (a.latest?.createdAt.getTime() ?? 0));
+  res.json({ items });
+});
+
+export const listDirectMessages = asyncHandler(async (req, res) => {
+  const friend = await requireMessagingFriend(String(req.user!._id), req.params.friendId);
+  const viewerId = req.user!._id;
+  const friendId = new mongoose.Types.ObjectId(req.params.friendId);
+  const messages = await DirectMessage.find({ $or: [{ senderId: viewerId, recipientId: friendId }, { senderId: friendId, recipientId: viewerId }] })
+    .sort({ createdAt: -1 }).limit(100).lean();
+  const unreadIds = messages.filter((message) => String(message.recipientId) === String(viewerId) && !message.readAt).map((message) => message._id);
+  if (unreadIds.length) await DirectMessage.updateMany({ _id: { $in: unreadIds } }, { $set: { readAt: new Date() } });
+  res.json({ friend: { id: String(friend._id), username: friend.username, displayName: friend.displayName, avatar: friend.avatar }, items: messages.reverse().map((message) => ({ id: String(message._id), senderId: String(message.senderId), body: message.body, createdAt: message.createdAt, read: Boolean(message.readAt) })) });
+});
+
+export const sendDirectMessage = asyncHandler(async (req, res) => {
+  const friend = await requireMessagingFriend(String(req.user!._id), req.params.friendId);
+  const message = await DirectMessage.create({ senderId: req.user!._id, recipientId: friend._id, body: String(req.body.body).trim() });
+  await createNotification({ userId: String(friend._id), type: 'direct_message', title: `Message from ${req.user!.displayName}`, message: message.body.slice(0, 140), link: `/messages/${String(req.user!._id)}` });
+  res.status(201).json({ id: String(message._id), senderId: String(message.senderId), body: message.body, createdAt: message.createdAt, read: false });
+});
 
 export const listNotifications = asyncHandler(async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
@@ -55,13 +108,15 @@ export const listFriends = asyncHandler(async (req, res) => {
   const now = Date.now();
   const friendIds = user.friends.map((friend) => friend._id);
   const activeSessions = await GameSession.find({ userId: { $in: friendIds }, status: 'active' })
-    .sort({ joinedAt: -1 }).select('userId gameId').populate('gameId', 'title').lean();
-  const activity = new Map<string, string>();
+    .sort({ joinedAt: -1 }).select('userId gameId serverId instanceId').populate('gameId', 'title slug').populate('serverId', 'status isPrivate currentPlayers maxPlayers instanceId').lean();
+  const activity = new Map<string, { title: string; slug?: string; instanceId?: string }>();
   for (const session of activeSessions) {
     const id = String(session.userId);
     if (activity.has(id)) continue;
-    const game = session.gameId as unknown as { title?: string } | null;
-    activity.set(id, game?.title ?? 'a game');
+    const game = session.gameId as unknown as { title?: string; slug?: string } | null;
+    const server = session.serverId as unknown as { status?: string; isPrivate?: boolean; currentPlayers?: number; maxPlayers?: number; instanceId?: string } | null;
+    const hasRoom = server?.status === 'online' && !server.isPrivate && (server.currentPlayers ?? Infinity) < (server.maxPlayers ?? 0);
+    activity.set(id, { title: game?.title ?? 'a game', slug: hasRoom ? game?.slug : undefined, instanceId: hasRoom ? (server?.instanceId ?? session.instanceId) : undefined });
   }
   res.json({
     items: user.friends.map((f) => ({
@@ -70,7 +125,9 @@ export const listFriends = asyncHandler(async (req, res) => {
       displayName: f.displayName,
       avatar: f.avatar,
       online: f.lastSeenAt ? now - f.lastSeenAt.getTime() < 120_000 : false,
-      gameTitle: activity.get(String(f._id)),
+      gameTitle: activity.get(String(f._id))?.title,
+      gameSlug: activity.get(String(f._id))?.slug,
+      instanceId: activity.get(String(f._id))?.instanceId,
       lastSeenAt: f.lastSeenAt,
     })),
   });

@@ -1,4 +1,4 @@
-import type { GameCardDTO, SceneData, GameSettingsData, GameItem, ServerStatus, ProjectAIMemory } from '@bloxer/shared';
+import type { AvatarConfig, GameCardDTO, SceneData, GameSettingsData, GameItem, ServerStatus, ProjectAIMemory } from '@bloxer/shared';
 
 export interface HomeFeed {
   featured: GameCardDTO[];
@@ -79,6 +79,7 @@ export interface ProfileData {
   displayName: string;
   bio: string;
   avatar?: string;
+  avatarConfig: AvatarConfig;
   role: string;
   followers: number;
   following: number;
@@ -131,6 +132,8 @@ export interface Friend {
   avatar?: string;
   online: boolean;
   gameTitle?: string;
+  gameSlug?: string;
+  instanceId?: string;
   lastSeenAt?: string;
 }
 
@@ -138,6 +141,19 @@ export interface FriendRequest {
   id: string;
   user: { _id?: string; username: string; displayName: string; avatar?: string };
   createdAt: string;
+}
+
+export interface DirectMessageDTO {
+  id: string;
+  senderId: string;
+  body: string;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface ConversationDTO {
+  friend: { id: string; username: string; displayName: string; avatar?: string };
+  latest: { body: string; mine: boolean; createdAt: string; read: boolean } | null;
 }
 
 export interface ProjectSummary {
@@ -181,7 +197,7 @@ export interface CreatorEarnings {
   };
   earnings: Array<{
     id: string;
-    gameId: string;
+    gameId: string | null;
     grossAmount: number;
     grossNgn: number;
     platformCommission: number;
@@ -195,6 +211,8 @@ export interface CreatorEarnings {
     amount: number;
     ngnValue: number;
     game?: { title: string; slug: string };
+    listing?: { title: string };
+    sourceType?: 'game_purchase' | 'marketplace_purchase';
     createdAt: string;
   }>;
   payouts: Array<{

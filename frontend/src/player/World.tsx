@@ -3,12 +3,12 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Socket } from 'socket.io-client';
-import type { PlayerNetState, SceneData, SceneObject } from '@bloxer/shared';
-import { KENNEY_ASSETS, SOCKET_EVENTS, resolveKenneyAsset, sceneObjectHalfExtents } from '@bloxer/shared';
+import type { AvatarConfig, PlayerNetState, SceneData, SceneObject, Vec3 } from '@bloxer/shared';
+import { DEFAULT_AVATAR_CONFIG, SOCKET_EVENTS, resolveKenneyAsset, sceneObjectHalfExtents } from '@bloxer/shared';
 import { usePlayerInput } from './input';
 import { WorldAtmosphere } from './Atmosphere';
 import { KenneyModel } from '../assets/KenneyModel';
-import { getControlSettings, useControlStore } from '../store/controls';
+import { getControlSettings } from '../store/controls';
 import { GENRES, isCheckpoint, isCollectible, isEnemyObject, isFinish, isInteractable, objectPosition3D, objectRotation3D, objectVisibleAt } from './gameplay';
 import { playerState } from './playerState';
 import { useGameRuntime } from './runtime';
@@ -118,7 +118,6 @@ export function WebGLContextMonitor({ onContextChange }: { onContextChange: (los
 }
 
 export function RemotePlayers({ players, selfId }: { players: PlayerNetState[]; selfId: string }) {
-  const playerModels = KENNEY_ASSETS.filter((asset) => asset.type === 'character');
   return (
     <>
       {players
@@ -127,9 +126,10 @@ export function RemotePlayers({ players, selfId }: { players: PlayerNetState[]; 
           <group key={player.id} position={[player.position.x, player.position.y, player.position.z]} rotation={[0, player.rotationY + Math.PI, 0]}>
             <Suspense fallback={null}>
               <KenneyModel
-                assetId={playerModels[[...player.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % Math.max(1, playerModels.length)]!.id}
-                animation={player.animation}
+                assetId={(player.avatarConfig ?? DEFAULT_AVATAR_CONFIG).characterAssetId}
+                animation={player.emoteId ?? player.animation}
                 fitHeight={1.75}
+                appearance={player.avatarConfig ?? DEFAULT_AVATAR_CONFIG}
               />
             </Suspense>
             <Html center position={[0, 2.35, 0]} distanceFactor={16} zIndexRange={[10, 0]}>
@@ -145,23 +145,26 @@ export function RemotePlayers({ players, selfId }: { players: PlayerNetState[]; 
 }
 
 /** Local third-person avatar driven by the mutable player state (no per-frame React renders). */
-function CharacterAvatar({ assetId }: { assetId: string }) {
-  const [clip, setClip] = useState<'idle' | 'walk' | 'run' | 'jump' | 'crouch'>('idle');
-  const current = useRef<'idle' | 'walk' | 'run' | 'jump' | 'crouch'>('idle');
+function CharacterAvatar({ avatarConfig, emoteId }: { avatarConfig: AvatarConfig; emoteId?: string }) {
+  const [clip, setClip] = useState<string>('idle');
+  const current = useRef<string>('idle');
   useFrame(() => {
-    const next = playerState.crouching ? 'crouch' : playerState.animation;
+    const next = emoteId ?? (playerState.crouching ? 'crouch' : playerState.animation);
     if (next !== current.current) {
       current.current = next;
       setClip(next);
     }
   });
-  return <KenneyModel assetId={assetId} animation={clip} fitHeight={1.75} />;
+  return <KenneyModel assetId={avatarConfig.characterAssetId} animation={clip} fitHeight={1.75} appearance={avatarConfig} />;
 }
 
 interface ControllerProps {
   scene: SceneData;
   socket: Socket | null;
   selfId: string;
+  avatarConfig?: AvatarConfig;
+  serverPosition?: Vec3;
+  emoteId?: string;
   collected: Set<string>;
   onCollect: (objectId: string) => void;
   onInteract: (object: SceneObject) => void;
@@ -170,20 +173,15 @@ interface ControllerProps {
 
 const PLAYER_RADIUS = 0.4;
 
-export function PlayerController({ scene, socket, selfId, collected, onCollect, onInteract, onFinish }: ControllerProps) {
+export function PlayerController({ scene, socket, selfId, avatarConfig = DEFAULT_AVATAR_CONFIG, serverPosition, emoteId, collected, onCollect, onInteract, onFinish }: ControllerProps) {
   const { camera, gl } = useThree();
   const genre = useGameRuntime((state) => state.genre);
-  const preferredCharacter = useControlStore((state) => state.characterId);
-  const characterId = useMemo(() => {
-    const models = KENNEY_ASSETS.filter((asset) => asset.type === 'character');
-    if (preferredCharacter && models.some((model) => model.id === preferredCharacter)) return preferredCharacter;
-    const seed = [...(selfId || 'bloxer')].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    return models[seed % Math.max(1, models.length)]?.id ?? 'kenney:kenney-mini-characters:character-male-a';
-  }, [preferredCharacter, selfId]);
   const isRacing = genre === 'racing';
   const keys = useRef<Record<string, boolean>>({});
   const avatar = useRef<THREE.Group>(null);
   const position = useRef(new THREE.Vector3(scene.spawn.position.x, scene.spawn.position.y + 1, scene.spawn.position.z));
+  const serverPositionRef = useRef(new THREE.Vector3());
+  const hasServerPosition = useRef(false);
   const velocity = useRef(new THREE.Vector3());
   const yaw = useRef(scene.spawn.rotationY ?? 0);
   const targetYaw = useRef(scene.spawn.rotationY ?? 0);
@@ -209,6 +207,12 @@ export function PlayerController({ scene, socket, selfId, collected, onCollect, 
   const dynamicPrev = useRef(new Map<string, THREE.Vector3>());
   const standingOn = useRef<string | null>(null);
   const roundStartedAt = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!serverPosition || ![serverPosition.x, serverPosition.y, serverPosition.z].every(Number.isFinite)) return;
+    serverPositionRef.current.set(serverPosition.x, serverPosition.y, serverPosition.z);
+    hasServerPosition.current = true;
+  }, [serverPosition?.x, serverPosition?.y, serverPosition?.z]);
 
   const collidable = useMemo(
     () => scene.objects.filter((object) => object.collidable && object.visible && object.kind !== 'water' && !object.disappear3d),
@@ -339,6 +343,18 @@ export function PlayerController({ scene, socket, selfId, collected, onCollect, 
     const input = usePlayerInput.getState();
     const runtime = useGameRuntime.getState();
     const now = performance.now();
+    // Local prediction remains immediate; reconcile toward the latest server
+    // snapshot so accepted server positions correct client movement over time.
+    if (runtime.status === 'playing' && hasServerPosition.current) {
+      const target = serverPositionRef.current;
+      const error = position.current.distanceTo(target);
+      if (error > 2.5) {
+        position.current.copy(target);
+        velocity.current.multiplyScalar(0.35);
+      } else if (error > 0.06) {
+        position.current.lerp(target, 1 - Math.exp(-8 * dt));
+      }
+    }
     const settings = getControlSettings();
     if (runtime.status === 'playing') {
       if (roundStartedAt.current === null) roundStartedAt.current = state.clock.elapsedTime;
@@ -727,7 +743,7 @@ export function PlayerController({ scene, socket, selfId, collected, onCollect, 
   return (
     <group ref={avatar} visible={false}>
       <Suspense fallback={null}>
-        <CharacterAvatar assetId={characterId} />
+        <CharacterAvatar avatarConfig={avatarConfig} emoteId={emoteId} />
       </Suspense>
     </group>
   );

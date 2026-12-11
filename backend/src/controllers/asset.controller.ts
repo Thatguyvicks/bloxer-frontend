@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fsp from 'node:fs/promises';
 import crypto from 'node:crypto';
+import { Types } from 'mongoose';
 import type { Request } from 'express';
 import multer from 'multer';
 import { STOCK_ASSETS } from '@bloxer/shared';
@@ -10,6 +11,7 @@ import { buildResourceManifest, ensureDirs, resolvePackFile, uploadsRoot } from 
 import { cloudinaryConfigured, getEnv, publicBaseUrl } from '../config/env.js';
 import { getCloudinary } from '../config/cloudinary.js';
 import { audit } from '../utils/audit.js';
+import { backendRootDir } from '../config/env.js';
 
 const MAX_UPLOAD = 15 * 1024 * 1024;
 
@@ -161,6 +163,35 @@ export const uploadAsset = asyncHandler(async (req, res) => {
   });
   await audit(req, 'asset.upload', 'Asset', String(asset._id), { size: file.size, type: assetType });
   res.status(201).json({ id: String(asset._id), url, name, mimeType: mime, assetType, size: file.size });
+});
+
+/** Upload creator marketplace models outside the public static uploads tree until they pass review. */
+export const uploadMarketplaceModel = asyncHandler(async (req, res) => {
+  const file = req.file;
+  if (!file) throw ApiError.badRequest('No GLB model was uploaded');
+  if (path.extname(file.originalname).toLowerCase() !== '.glb' || sniffMime(file.buffer, '.glb') !== 'model/gltf-binary') {
+    throw ApiError.badRequest('Marketplace accessories must be valid binary GLB models');
+  }
+  if (file.size > 5 * 1024 * 1024) throw ApiError.badRequest('Marketplace models must be 5 MB or smaller');
+  const id = new Types.ObjectId();
+  const key = `${id.toString()}.glb`;
+  const privateRoot = path.join(backendRootDir, 'storage', 'marketplace-private');
+  await fsp.mkdir(privateRoot, { recursive: true });
+  await fsp.writeFile(path.join(privateRoot, key), file.buffer, { flag: 'wx', mode: 0o600 });
+  const name = String(req.body.name || path.basename(file.originalname, '.glb')).trim().slice(0, 120);
+  const url = `${publicBaseUrl()}/api/marketplace/models/${id}`;
+  try {
+    const asset = await Asset.create({
+      _id: id, name, category: 'marketplace', assetType: 'model', storageUrl: url, fileSize: file.size,
+      permissions: 'private', ownerId: req.user!._id, privateStorageKey: key, mimeType: 'model/gltf-binary',
+      checksum: crypto.createHash('sha256').update(file.buffer).digest('hex'),
+    });
+    await audit(req, 'marketplace.asset.upload', 'Asset', String(asset._id), { size: file.size });
+    res.status(201).json({ id: String(asset._id), url, name, mimeType: asset.mimeType, assetType: asset.assetType, size: file.size });
+  } catch (error) {
+    await fsp.unlink(path.join(privateRoot, key)).catch(() => undefined);
+    throw error;
+  }
 });
 
 export const getResourceManifest = asyncHandler(async (_req, res) => {

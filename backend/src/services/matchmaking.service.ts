@@ -235,11 +235,14 @@ export async function joinGame(input: {
     targetDoc = await GameServer.findOne({
       gameId: game._id,
       inviteCode: input.inviteCode.toUpperCase(),
+      isPrivate: true,
       status: 'online',
+      lastHeartbeat: { $gte: new Date(Date.now() - 45_000) },
     });
     if (!targetDoc) throw ApiError.notFound('Invite code is invalid or the server has closed');
+    if (targetDoc.currentPlayers >= targetDoc.maxPlayers) throw ApiError.conflict('That server is full');
   } else if (input.instanceId) {
-    targetDoc = await GameServer.findOne({ gameId: game._id, instanceId: input.instanceId, status: 'online' });
+    targetDoc = await GameServer.findOne({ gameId: game._id, instanceId: input.instanceId, status: 'online', isPrivate: false, lastHeartbeat: { $gte: new Date(Date.now() - 45_000) } });
     if (!targetDoc) throw ApiError.notFound('That server is no longer available');
     if (targetDoc.currentPlayers >= targetDoc.maxPlayers) throw ApiError.conflict('That server is full');
   } else {

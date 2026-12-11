@@ -12,6 +12,7 @@ type NotificationType =
   | 'friend_request'
   | 'friend_accept'
   | 'game_invite'
+  | 'direct_message'
   | 'announcement'
   | 'moderation';
 

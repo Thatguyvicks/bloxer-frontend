@@ -22,7 +22,9 @@ import DiscoverPage from './pages/Discover';
 import GameDetailPage from './pages/GameDetail';
 import PlayerPage from './pages/Player';
 import ProfilePage from './pages/Profile';
+import AvatarPage from './pages/Avatar';
 import FriendsPage from './pages/Friends';
+import MessagesPage from './pages/Messages';
 import NotificationsPage from './pages/Notifications';
 import WalletPage from './pages/Wallet';
 import AITokenWalletPage from './pages/AITokenWallet';
@@ -31,6 +33,7 @@ import StudioHomePage from './pages/StudioHome';
 import StudioEditorPage from './pages/StudioEditor';
 import CreatorPage from './pages/Creator';
 import AdminPage from './pages/Admin';
+import MarketplacePage from './pages/Marketplace';
 
 function NotFound() {
   const location = useLocation();
@@ -242,7 +245,10 @@ export default function App() {
           <Route path="/discover" element={<DiscoverPage />} />
           <Route path="/game/:slug" element={<GameDetailPage />} />
           <Route path="/profile/:username" element={<ProfileErrorBoundary><ProfilePage /></ProfileErrorBoundary>} />
+          <Route path="/avatar" element={<AvatarPage />} />
+          <Route path="/marketplace" element={<MarketplacePage />} />
           <Route path="/friends" element={<FriendsPage />} />
+          <Route path="/messages/:friendId?" element={<MessagesPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/wallet" element={<WalletPage />} />
           <Route path="/wallet/ai" element={<AITokenWalletPage />} />

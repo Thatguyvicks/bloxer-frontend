@@ -5,6 +5,7 @@ import { requireAdmin, requireRole } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { adminSettingsSchema, adminUserActionSchema, categorySchema } from '../validators/schemas.js';
 import { writeLimiter } from '../middleware/rateLimit.js';
+import * as marketplace from '../controllers/marketplace.controller.js';
 
 const router = Router();
 router.use(requireRole('moderator', 'administrator'));
@@ -47,6 +48,9 @@ router.patch(
 
 router.get('/payments', requireAdmin, admin.getPayments);
 router.get('/payouts', requireAdmin, admin.listPayouts);
+router.get('/marketplace/pending', requireAdmin, marketplace.listPending);
+router.get('/marketplace/:id/model', requireAdmin, marketplace.serveReviewModel);
+router.patch('/marketplace/:id', requireAdmin, writeLimiter, validate(z.object({ status: z.enum(['active', 'rejected']), reviewNote: z.string().max(500).optional() })), marketplace.review);
 router.post('/payouts/:id/approve', requireAdmin, writeLimiter, admin.approvePayoutHandler);
 router.post('/payouts/:id/reject', requireAdmin, writeLimiter, admin.rejectPayoutHandler);
 

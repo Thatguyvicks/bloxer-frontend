@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
 import type { Express } from 'express';
 import mongoose from 'mongoose';
 import request from 'supertest';
@@ -6,12 +8,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { DEFAULT_GAME_SETTINGS, INITIAL_SCENE } from '@bloxer/shared';
 import { createApp } from '../app.js';
+import { backendRootDir } from '../config/env.js';
 import { connectDb, disconnectDb } from '../config/db.js';
 import { Game } from '../models/Game.js';
 import { GameProject } from '../models/Project.js';
 import { GameServer, GameSession } from '../models/Server.js';
 import { User, type UserDocument } from '../models/User.js';
-import { Payment, WalletTransaction } from '../models/Economy.js';
+import { DirectMessage } from '../models/Social.js';
+import { CreatorEarning, MarketplaceListing, MarketplacePurchase, Payment, WalletTransaction } from '../models/Economy.js';
+import { Asset } from '../models/Asset.js';
 import { issueAuthSession } from '../services/auth.service.js';
 import { creditWallet } from '../services/wallet.service.js';
 import { signAccessToken } from '../utils/jwt.js';
@@ -119,6 +124,71 @@ describe('auth', () => {
       .post('/api/auth/refresh')
       .send({ refreshToken: bearer(user).slice(7) });
     expect(res.status).toBe(401);
+  });
+});
+
+describe('direct messages', () => {
+  it('stores friend messages, lists them and marks received messages read', async () => {
+    const sender = await makeUser();
+    const recipient = await makeUser();
+    await User.updateOne({ _id: sender._id }, { $addToSet: { friends: recipient._id } });
+    await User.updateOne({ _id: recipient._id }, { $addToSet: { friends: sender._id } });
+
+    const sent = await request(app).post(`/api/social/messages/${recipient._id}`).set('Authorization', bearer(sender)).send({ body: 'Hello from Bloxer' });
+    expect(sent.status).toBe(201);
+    expect(sent.body.body).toBe('Hello from Bloxer');
+
+    const conversations = await request(app).get('/api/social/messages').set('Authorization', bearer(recipient));
+    expect(conversations.status).toBe(200);
+    expect(conversations.body.items[0].latest.body).toBe('Hello from Bloxer');
+    expect(conversations.body.items[0].latest.mine).toBe(false);
+
+    const thread = await request(app).get(`/api/social/messages/${sender._id}`).set('Authorization', bearer(recipient));
+    expect(thread.status).toBe(200);
+    expect(thread.body.items[0].body).toBe('Hello from Bloxer');
+    expect(await DirectMessage.countDocuments({ recipientId: recipient._id, readAt: { $exists: true } })).toBe(1);
+  });
+
+  it('does not allow direct messages from non-friends or blocked players', async () => {
+    const sender = await makeUser();
+    const stranger = await makeUser();
+    const notFriends = await request(app).post(`/api/social/messages/${stranger._id}`).set('Authorization', bearer(sender)).send({ body: 'Hello' });
+    expect(notFriends.status).toBe(403);
+
+    await User.updateOne({ _id: sender._id }, { $addToSet: { friends: stranger._id, blockedUsers: stranger._id } });
+    const blocked = await request(app).post(`/api/social/messages/${stranger._id}`).set('Authorization', bearer(sender)).send({ body: 'Hello again' });
+    expect(blocked.status).toBe(403);
+  });
+});
+
+describe('friend activity', () => {
+  it('returns a join target only for a friend in an available public game server', async () => {
+    const viewer = await makeUser();
+    const friend = await makeUser({ lastSeenAt: new Date() });
+    const game = await Game.create({ title: 'Friends Arena', slug: 'friends-arena', creatorId: friend._id, creatorUsername: friend.username, category: 'Adventure', status: 'published', visibility: 'public', scene: INITIAL_SCENE, settings: DEFAULT_GAME_SETTINGS });
+    const server = await GameServer.create({ gameId: game._id, instanceId: 'inst_friend_activity', gameTitle: game.title, serverUrl: 'http://127.0.0.1:1', region: 'local', maxPlayers: 10, currentPlayers: 1, status: 'online', isPrivate: false, lastHeartbeat: new Date() });
+    await GameSession.create({ userId: friend._id, username: friend.username, gameId: game._id, serverId: server._id, instanceId: server.instanceId, status: 'active' });
+    await User.updateOne({ _id: viewer._id }, { $addToSet: { friends: friend._id } });
+
+    const res = await request(app).get('/api/social/friends').set('Authorization', bearer(viewer));
+    expect(res.status).toBe(200);
+    expect(res.body.items[0]).toMatchObject({ gameTitle: game.title, gameSlug: game.slug, instanceId: server.instanceId });
+  });
+});
+
+describe('universal emotes', () => {
+  it('persists only supported equipped emotes for the authenticated user', async () => {
+    const user = await makeUser();
+    const saved = await request(app).put('/api/users/me/emotes').set('Authorization', bearer(user)).send({ equippedEmotes: ['wave', 'victory', 'wave'] });
+    expect(saved.status).toBe(200);
+    expect(saved.body.equippedEmotes).toEqual(['wave', 'victory']);
+
+    const loaded = await request(app).get('/api/users/me/emotes').set('Authorization', bearer(user));
+    expect(loaded.status).toBe(200);
+    expect(loaded.body.equippedEmotes).toEqual(['wave', 'victory']);
+
+    const rejected = await request(app).put('/api/users/me/emotes').set('Authorization', bearer(user)).send({ equippedEmotes: ['unknown-emote'] });
+    expect(rejected.status).toBe(400);
   });
 });
 
@@ -400,6 +470,16 @@ describe('matchmaking', () => {
     expect(res.status).toBe(404);
   });
 
+  it('rejects joining a private server by instance id without an invite code', async () => {
+    const creator = await makeUser();
+    const player = await makeUser();
+    const game = await makePublishedGame(creator);
+    await GameServer.create({ gameId: game._id, instanceId: 'inst_private_only', gameTitle: game.title, serverUrl: 'http://127.0.0.1:1', region: 'local', maxPlayers: 10, currentPlayers: 1, status: 'online', isPrivate: true, inviteCode: 'ABC1234', lastHeartbeat: new Date() });
+
+    const res = await request(app).post(`/api/games/${game._id}/join`).set('Authorization', bearer(player)).send({ instanceId: 'inst_private_only' });
+    expect(res.status).toBe(404);
+  });
+
   it('maps an instance manager 404 to a service failure instead of a missing game', async () => {
     const creator = await makeUser();
     const player = await makeUser();
@@ -517,6 +597,67 @@ describe('wallet ledger and Paystack webhook', () => {
     const stored = await User.findById(user._id).lean();
     expect(stored?.walletBalance).toBe(0);
     expect(await WalletTransaction.countDocuments({ reference: `paystack:${reference}` })).toBe(0);
+  });
+});
+
+describe('creator cosmetic marketplace', () => {
+  it('reviews GLB listings, charges Blox once and equips the owned item on the universal avatar', async () => {
+    const creator = await makeUser({ role: 'creator' });
+    const buyer = await makeUser({ walletBalance: 100 });
+    const admin = await makeUser({ role: 'administrator' });
+    let assetId = '';
+    try {
+      const upload = await request(app).post('/api/assets/marketplace-upload').set('Authorization', bearer(creator))
+        .field('name', 'Orbit glasses')
+        .attach('file', Buffer.from([0x67, 0x6c, 0x54, 0x46, 0x02, 0x00, 0x00]), { filename: 'orbit.glb', contentType: 'model/gltf-binary' });
+      expect(upload.status).toBe(201);
+      assetId = upload.body.id as string;
+      const asset = await Asset.findById(assetId).select('+privateStorageKey');
+      expect(asset?.permissions).toBe('private');
+      expect(asset?.storageUrl).toContain(`/api/marketplace/models/${assetId}`);
+      expect((await request(app).get(`/api/marketplace/models/${assetId}`)).status).toBe(404);
+
+      const submitted = await request(app).post('/api/marketplace').set('Authorization', bearer(creator)).send({
+        assetId, title: 'Orbit glasses', description: 'A compact pair of glasses.', slot: 'eyewear', priceBlox: 40, rightsConfirmed: true,
+      });
+      expect(submitted.status).toBe(201);
+      expect(submitted.body.listing.status).toBe('pending');
+      const listingId = submitted.body.listing._id as string;
+      const pending = await request(app).get('/api/admin/marketplace/pending').set('Authorization', bearer(admin));
+      expect(pending.status).toBe(200);
+      expect(pending.body.items).toHaveLength(1);
+      expect((await request(app).get(`/api/admin/marketplace/${submitted.body.listing._id}/model`).set('Authorization', bearer(admin))).status).toBe(200);
+      expect((await request(app).get(`/api/admin/marketplace/${submitted.body.listing._id}/model`).set('Authorization', bearer(creator))).status).toBe(403);
+      const approved = await request(app).patch(`/api/admin/marketplace/${listingId}`).set('Authorization', bearer(admin))
+        .send({ status: 'active', reviewNote: 'Approved' });
+      expect(approved.status).toBe(200);
+      expect((await Asset.findById(assetId))?.permissions).toBe('public');
+      const served = await request(app).get(`/api/marketplace/models/${assetId}`).buffer(true).parse((res, callback) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => callback(null, Buffer.concat(chunks)));
+      });
+      expect(served.status).toBe(200);
+      expect(served.body).toEqual(Buffer.from([0x67, 0x6c, 0x54, 0x46, 0x02, 0x00, 0x00]));
+
+      const purchase = await request(app).post(`/api/marketplace/${listingId}/purchase`).set('Authorization', bearer(buyer)).send({});
+      expect(purchase.status).toBe(200);
+      expect((await User.findById(buyer._id))?.walletBalance).toBe(60);
+      expect((await User.findById(buyer._id))?.ownedCosmetics.map(String)).toContain(listingId);
+      expect(await MarketplacePurchase.countDocuments({ buyerId: buyer._id, listingId })).toBe(1);
+      expect(await CreatorEarning.countDocuments({ creatorId: creator._id, sourceType: 'marketplace_purchase', status: 'pending' })).toBe(1);
+
+      const savedAvatar = await request(app).put('/api/users/me/avatar').set('Authorization', bearer(buyer)).send({
+        rig: 'bloxer-mini-v1', characterAssetId: 'kenney:kenney-mini-characters:character-male-a', skinColor: '#d89a70',
+        outfitColor: '#2563eb', accessories: [{ listingId }],
+      });
+      expect(savedAvatar.status).toBe(200);
+      expect(savedAvatar.body.avatarConfig.accessories).toEqual([{ listingId, slot: 'eyewear', assetUrl: upload.body.url }]);
+      const duplicate = await request(app).post(`/api/marketplace/${listingId}/purchase`).set('Authorization', bearer(buyer)).send({});
+      expect(duplicate.status).toBe(409);
+    } finally {
+      if (assetId) await fsp.unlink(path.join(backendRootDir, 'storage', 'marketplace-private', `${assetId}.glb`)).catch(() => undefined);
+    }
   });
 });
 

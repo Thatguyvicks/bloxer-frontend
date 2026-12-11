@@ -114,10 +114,68 @@ gamePurchaseSchema.index({ gameId: 1, createdAt: -1 });
 gamePurchaseSchema.index({ creatorId: 1, createdAt: -1 });
 export const GamePurchase = model<IGamePurchase>('GamePurchase', gamePurchaseSchema);
 
+export interface IMarketplaceListing {
+  _id: Types.ObjectId;
+  creatorId: Types.ObjectId;
+  assetId: Types.ObjectId;
+  title: string;
+  description: string;
+  slot: 'eyewear' | 'face' | 'back';
+  priceBlox: number;
+  status: 'pending' | 'active' | 'rejected' | 'suspended';
+  reviewedBy?: Types.ObjectId;
+  reviewedAt?: Date;
+  reviewNote?: string;
+  sales: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+const marketplaceListingSchema = new Schema<IMarketplaceListing>({
+  creatorId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  assetId: { type: Schema.Types.ObjectId, ref: 'Asset', required: true, unique: true },
+  title: { type: String, required: true, trim: true, maxlength: 60 },
+  description: { type: String, default: '', maxlength: 300 },
+  slot: { type: String, enum: ['eyewear', 'face', 'back'], required: true },
+  priceBlox: { type: Number, required: true, min: 1, max: 100000 },
+  status: { type: String, enum: ['pending', 'active', 'rejected', 'suspended'], default: 'pending', index: true },
+  reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  reviewedAt: Date,
+  reviewNote: { type: String, maxlength: 500 },
+  sales: { type: Number, default: 0, min: 0 },
+}, { timestamps: true });
+marketplaceListingSchema.index({ status: 1, createdAt: -1 });
+marketplaceListingSchema.index({ creatorId: 1, createdAt: -1 });
+export const MarketplaceListing = model<IMarketplaceListing>('MarketplaceListing', marketplaceListingSchema);
+
+export interface IMarketplacePurchase {
+  _id: Types.ObjectId;
+  buyerId: Types.ObjectId;
+  creatorId: Types.ObjectId;
+  listingId: Types.ObjectId;
+  itemName: string;
+  amount: number;
+  ngnValue: number;
+  transactionId: Types.ObjectId;
+  createdAt: Date;
+}
+const marketplacePurchaseSchema = new Schema<IMarketplacePurchase>({
+  buyerId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  creatorId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  listingId: { type: Schema.Types.ObjectId, ref: 'MarketplaceListing', required: true },
+  itemName: { type: String, required: true },
+  amount: { type: Number, required: true, min: 1 },
+  ngnValue: { type: Number, required: true, min: 0 },
+  transactionId: { type: Schema.Types.ObjectId, ref: 'WalletTransaction', required: true, unique: true },
+}, { timestamps: { createdAt: true, updatedAt: false } });
+marketplacePurchaseSchema.index({ creatorId: 1, createdAt: -1 });
+marketplacePurchaseSchema.index({ buyerId: 1, listingId: 1 }, { unique: true });
+export const MarketplacePurchase = model<IMarketplacePurchase>('MarketplacePurchase', marketplacePurchaseSchema);
+
 export interface ICreatorEarning {
   _id: Types.ObjectId;
   creatorId: Types.ObjectId;
-  gameId: Types.ObjectId;
+  gameId?: Types.ObjectId;
+  sourceType: 'game_purchase' | 'marketplace_purchase';
   sourceTransaction: Types.ObjectId;
   purchaseId: Types.ObjectId;
   grossAmount: number;
@@ -132,9 +190,10 @@ export interface ICreatorEarning {
 const creatorEarningSchema = new Schema<ICreatorEarning>(
   {
     creatorId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    gameId: { type: Schema.Types.ObjectId, ref: 'Game', required: true, index: true },
+    gameId: { type: Schema.Types.ObjectId, ref: 'Game', index: true },
+    sourceType: { type: String, enum: ['game_purchase', 'marketplace_purchase'], default: 'game_purchase', index: true },
     sourceTransaction: { type: Schema.Types.ObjectId, ref: 'WalletTransaction', required: true },
-    purchaseId: { type: Schema.Types.ObjectId, ref: 'GamePurchase', required: true, unique: true },
+    purchaseId: { type: Schema.Types.ObjectId, required: true, unique: true },
     grossAmount: { type: Number, required: true },
     grossNgn: { type: Number, required: true },
     platformCommission: { type: Number, required: true },

@@ -30,6 +30,9 @@ export function initNotificationSocket(server: HttpServer, corsOrigin: string): 
     const userId = socket.data.userId as string;
     void socket.join(`user:${userId}`);
     void User.updateOne({ _id: userId }, { $set: { lastSeenAt: new Date() } }).catch(() => undefined);
+    socket.on('presence:heartbeat', () => {
+      void User.updateOne({ _id: userId }, { $set: { lastSeenAt: new Date() } }).catch(() => undefined);
+    });
     socket.on('disconnect', () => {
       void User.updateOne({ _id: userId }, { $set: { lastSeenAt: new Date() } }).catch(() => undefined);
     });

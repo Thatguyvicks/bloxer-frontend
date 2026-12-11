@@ -3,14 +3,14 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Grid, OrbitControls, TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { SceneData, SceneObject } from '@bloxer/shared';
-import { KENNEY_ASSETS, resolveKenneyAsset, sceneObjectHalfExtents } from '@bloxer/shared';
+import { DEFAULT_AVATAR_CONFIG, resolveKenneyAsset, sceneObjectHalfExtents } from '@bloxer/shared';
 import { useEditorStore, type EditorTool } from './store';
 import { setCanvasCapture, setDropProjector } from './capture';
 import { Canvas2DViewport } from './Canvas2DViewport';
 import { WorldAtmosphere } from '../player/Atmosphere';
 import { getGraphicsProfile } from '../lib/graphics';
 import { KenneyModel } from '../assets/KenneyModel';
-import { useControlStore } from '../store/controls';
+import { useAuthStore } from '../store/auth';
 
 /**
  * Every scene object is backed by a bundled Kenney model. Legacy scenes may
@@ -179,12 +179,7 @@ function EditorScene({ preview = false }: { preview?: boolean }) {
 function LocalPreview({ scene }: { scene: SceneData }) {
   const { camera, gl } = useThree();
   const is2D = scene.world.gameMode === '2d';
-  const preferredCharacter = useControlStore((state) => state.characterId);
-  const characterId = useMemo(() => {
-    const models = KENNEY_ASSETS.filter((asset) => asset.type === 'character');
-    if (preferredCharacter && models.some((model) => model.id === preferredCharacter)) return preferredCharacter;
-    return models[0]?.id ?? 'kenney:kenney-mini-characters:character-male-a';
-  }, [preferredCharacter]);
+  const avatarConfig = useAuthStore((state) => state.user?.avatarConfig ?? DEFAULT_AVATAR_CONFIG);
   const keys = useRef<Record<string, boolean>>({});
   const velocity = useRef(new THREE.Vector3());
   const playerPosition = useRef(new THREE.Vector3(scene.spawn.position.x, scene.spawn.position.y + 0.2, scene.spawn.position.z));
@@ -362,7 +357,7 @@ function LocalPreview({ scene }: { scene: SceneData }) {
   return (
     <group ref={avatar}>
       <Suspense fallback={null}>
-        <KenneyModel assetId={characterId} animation={animation} fitHeight={1.75} />
+        <KenneyModel assetId={avatarConfig.characterAssetId} animation={animation} fitHeight={1.75} appearance={avatarConfig} />
       </Suspense>
     </group>
   );

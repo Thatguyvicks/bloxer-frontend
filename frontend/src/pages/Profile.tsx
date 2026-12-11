@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { GameCardDTO } from '@bloxer/shared';
-import { Calendar, Check, Gamepad2, Pencil, UserPlus, UserMinus, Users, Wallet, Shield } from 'lucide-react';
+import { DEFAULT_AVATAR_CONFIG, type GameCardDTO } from '@bloxer/shared';
+import { Calendar, Check, Flag, Gamepad2, MessageCircle, Pencil, UserPlus, UserMinus, Users, Wallet, Shield } from 'lucide-react';
 import type { ProfileData } from '../lib/types';
-import { fetchProfile, followUser, sendFriendRequest, unfollowUser, updateProfile, uploadAsset } from '../lib/endpoints';
+import { fetchProfile, followUser, reportUser, sendFriendRequest, unfollowUser, updateProfile, uploadAsset } from '../lib/endpoints';
 import { useAuthStore } from '../store/auth';
 import { toast } from '../store/ui';
 import { assetUrl } from '../lib/session';
 import { formatDate, formatNumber } from '../lib/format';
 import { GameCard } from '../components/GameCard';
+import { AvatarPreview } from '../avatar/AvatarPreview';
 import { Avatar, Badge, Button, Card, EmptyState, Field, Input, Modal, PageLoader, Textarea } from '../components/ui';
 
 export default function ProfilePage() {
@@ -21,6 +22,9 @@ export default function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState<'inappropriate' | 'copyright' | 'scam' | 'harassment' | 'broken' | 'other'>('harassment');
+  const [reportDescription, setReportDescription] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [bio, setBio] = useState('');
   const [newUsername, setNewUsername] = useState('');
@@ -92,6 +96,20 @@ export default function ProfilePage() {
     } finally {
       setBusy(null);
     }
+  };
+
+  const submitReport = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!profile) return;
+    setBusy('report');
+    try {
+      await reportUser(profile.id, reportReason, reportDescription);
+      setReportOpen(false);
+      setReportDescription('');
+      toast.success('Report submitted', 'Our moderation team will review it.');
+    } catch (err) {
+      toast.error('Could not submit report', err instanceof Error ? err.message : undefined);
+    } finally { setBusy(null); }
   };
 
   const addFriend = async () => {
@@ -197,6 +215,8 @@ export default function ProfilePage() {
                     Add friend
                   </Button>
                 )}
+                {profile.isFriend && <Button variant="secondary" onClick={() => navigate(`/messages/${profile.id}`)} icon={<MessageCircle className="h-4 w-4" />}>Message</Button>}
+                <Button variant="ghost" onClick={() => setReportOpen(true)} icon={<Flag className="h-4 w-4" />}>Report</Button>
               </>
             )}
           </div>
@@ -250,6 +270,13 @@ export default function ProfilePage() {
           </div>
 
           <aside className="space-y-4">
+            <Card className="overflow-hidden p-0">
+              <AvatarPreview avatar={profile.avatarConfig ?? DEFAULT_AVATAR_CONFIG} className="h-56" />
+              <div className="flex items-center justify-between border-t border-white/10 px-4 py-3">
+                <div><h3 className="text-sm font-semibold">Bloxer avatar</h3><p className="mt-0.5 text-xs text-white/45">Universal player identity</p></div>
+                {isSelf && <Link to="/avatar" className="text-xs font-semibold text-accent hover:underline">Customize</Link>}
+              </div>
+            </Card>
             <Card>
               <h3 className="text-sm font-semibold uppercase tracking-wide text-white/40">Creator stats</h3>
               <div className="mt-3 grid grid-cols-2 gap-2 text-center">
@@ -310,6 +337,14 @@ export default function ProfilePage() {
             Your profile picture and display name are visible to everyone. Email is never public.
           </div>
         </div>
+      </Modal>
+
+      <Modal open={reportOpen} onClose={() => setReportOpen(false)} title={`Report ${profile.displayName}`} description="Reports go to Bloxer moderation for review." size="sm">
+        <form onSubmit={(event) => void submitReport(event)} className="space-y-4">
+          <label className="block text-sm text-white/70">Reason<select value={reportReason} onChange={(event) => setReportReason(event.target.value as typeof reportReason)} className="input mt-1.5 w-full"><option value="harassment">Harassment</option><option value="inappropriate">Inappropriate content</option><option value="scam">Scam</option><option value="copyright">Copyright</option><option value="other">Other</option></select></label>
+          <Textarea value={reportDescription} onChange={(event) => setReportDescription(event.target.value.slice(0, 1000))} placeholder="Add context for the moderators (optional)" className="min-h-[110px]" />
+          <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={() => setReportOpen(false)}>Cancel</Button><Button type="submit" variant="danger" loading={busy === 'report'}>Submit report</Button></div>
+        </form>
       </Modal>
     </div>
   );

@@ -650,6 +650,7 @@ export const SOCKET_EVENTS = {
   STATE: 'instance:state',
   PLAYERS: 'instance:players',
   MOVE: 'player:move',
+  EMOTE: 'player:emote',
   CHAT: 'chat:message',
   EVENT: 'game:event',
   SCORE: 'player:score',
