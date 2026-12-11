@@ -4,6 +4,20 @@ import { asterfallScene } from '../games/asterfall.js';
 import { GameInstance } from '../game-servers/instance.js';
 import { ScriptSandbox } from '../game-servers/logic-sandbox.js';
 import { sceneSchema } from '../validators/schemas.js';
+import { resolveEmbeddedGameServer } from '../config/env.js';
+
+describe('game-server deployment mode', () => {
+  it('embeds on production deployments whose only server target is localhost', () => {
+    expect(resolveEmbeddedGameServer('false', { nodeEnv: 'production', pool: 'http://localhost:5001' })).toBe(true);
+    expect(resolveEmbeddedGameServer(undefined, { nodeEnv: 'production', serverUrl: 'http://127.0.0.1:5001' })).toBe(true);
+  });
+
+  it('keeps local development and public game-server pools on their configured paths', () => {
+    expect(resolveEmbeddedGameServer('false', { nodeEnv: 'development', pool: 'http://localhost:5001' })).toBe(false);
+    expect(resolveEmbeddedGameServer(undefined, { nodeEnv: 'production', pool: 'https://games.example.test' })).toBe(false);
+    expect(resolveEmbeddedGameServer('true', { nodeEnv: 'production', pool: 'https://games.example.test' })).toBe(true);
+  });
+});
 
 describe('Asterfall playable scene', () => {
   it('uses registered Kenney assets and includes a spawn, river, and collectible objective', () => {

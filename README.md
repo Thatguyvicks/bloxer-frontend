@@ -167,7 +167,7 @@ The app validates configuration at startup and fails fast with a readable error 
 | `GAME_SERVER_PUBLIC_URL` | recommended | Public URL clients connect to (defaults to `GAME_SERVER_URL`). Set this behind a proxy. |
 | `GAME_SERVER_SECRET` | yes | Shared secret for the game server internal API; minimum 8 characters. |
 | `GAME_SERVER_POOL` | optional | Comma-separated game server URLs. If omitted, `GAME_SERVER_URL` is used. |
-| `GAME_SERVER_EMBEDDED` | optional | Set `true` to run the game server inside the API process (single-service deployment). |
+| `GAME_SERVER_EMBEDDED` | optional | Set `true` for a single-service deployment or `false` for a separate public game-server pool. In production, localhost-only targets automatically select embedded mode. |
 | `ADMIN_EMAILS` | optional | Comma-separated emails promoted to administrator on first Google login. |
 
 ### `frontend/.env`
@@ -267,9 +267,9 @@ On the API service, point matchmaking at the game-server domain:
 GAME_SERVER_POOL=https://<game-server-service-domain>
 ```
 
-Do **not** set `GAME_SERVER_EMBEDDED=true` in this layout.
+Set `GAME_SERVER_EMBEDDED=false` in this layout. A public pool remains on the separate-server path.
 
-If `GAME_SERVER_POOL` still contains `http://localhost:5001`, the API will try to reach a game server inside its own container and joins will fail with “Game servers are temporarily unavailable”. The frontend itself is deployed separately (Netlify or another static host) and must be rebuilt after frontend changes.
+If the production API only has localhost game-server targets, it now automatically hosts game instances on the API service and returns the API's public URL to clients. Keep that service at one replica. The frontend itself is deployed separately (Netlify or another static host) and must be rebuilt after frontend changes.
 
 ## Google OAuth setup
 
@@ -444,7 +444,7 @@ These are deliberate scope boundaries, documented rather than hidden:
 | --- | --- |
 | API exits with “Invalid environment configuration” | Check `backend/.env` against the table above; secrets must be at least 24 characters. |
 | Google button reports not configured | Set `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` and `VITE_GOOGLE_CLIENT_ID`, then rebuild/restart. |
-| `No game server is reachable` when joining | Start `npm run dev:game`, or run the game server as a second Railway service and set `GAME_SERVER_POOL` to its public URL. Ensure `GAME_SERVER_SECRET` matches and the game server has a public domain. |
+| `No game server is reachable` when joining | In production, localhost-only server targets use the embedded runtime; keep the API at one replica. For a separate game-server service, set `GAME_SERVER_EMBEDDED=false`, use its public URL in `GAME_SERVER_POOL`, and match `GAME_SERVER_SECRET`. |
 | `Cookie "bloxer_rt" rejected (cross-site, SameSite)` | The web app and API are on different hosts. The API now emits `SameSite=None; Secure` for cross-site requests; rebuild/redeploy both and use HTTPS. For local development, point `VITE_API_URL` at the local API so the cookie is first-party. |
 | Top-ups return “not configured” | Add Paystack keys and restart the API. |
 | Resources fail to download | Run `npm run assets`, then verify `GET /api/assets/manifest` returns files. The client uses `/api/assets/file/*`. |

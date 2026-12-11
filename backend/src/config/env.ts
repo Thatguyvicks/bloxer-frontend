@@ -12,6 +12,21 @@ const boolFromString = (v: string | undefined) => v === 'true';
 // backend base URL so OAuth callbacks do not silently fall back to localhost in production.
 const railwayPublicDomain = (process.env.RAILWAY_PUBLIC_DOMAIN ?? '').trim();
 const isLocalhostUrl = (value: string) => /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(value);
+export function resolveEmbeddedGameServer(
+  requested: string | undefined,
+  environment: { nodeEnv?: string; pool?: string; serverUrl?: string } = {
+    nodeEnv: process.env.NODE_ENV,
+    pool: process.env.GAME_SERVER_POOL,
+    serverUrl: process.env.GAME_SERVER_URL,
+  },
+): boolean {
+  if (requested?.trim().toLowerCase() === 'true' || requested?.trim() === '1') return true;
+  // In production, localhost points back to the API container. If every
+  // configured target is local, host Socket.IO alongside the API instead.
+  const poolTargets = (environment.pool ?? '').split(',').map((url) => url.trim()).filter(Boolean);
+  const targets = poolTargets.length ? poolTargets : [environment.serverUrl?.trim() || 'http://localhost:5001'];
+  return environment.nodeEnv === 'production' && targets.every(isLocalhostUrl);
+}
 const explicitBackendUrl = (process.env.BACKEND_URL ?? '').trim().replace(/\/$/, '');
 const defaultBackendUrl =
   explicitBackendUrl && !(railwayPublicDomain && isLocalhostUrl(explicitBackendUrl))
@@ -64,7 +79,7 @@ const schema = z.object({
     .string()
     .optional()
     .default('false')
-    .transform((value) => value === 'true' || value === '1'),
+    .transform((value) => resolveEmbeddedGameServer(value)),
 
   ADMIN_EMAILS: z.string().optional().default(''),
   RESOURCE_PACK_DIR: z.string().optional().default(''),
