@@ -58,8 +58,7 @@ import { SceneViewport } from '../studio/Viewport';
 import { captureCanvas, projectDrop } from '../studio/capture';
 import { AssetsPanel, CharactersPanel, HierarchyPanel, InspectorPanel, LogicPanel, PublishDialog, ScriptsPanel, VersionsDialog } from '../studio/panels';
 import { Badge, Button, IconButton, Modal, Spinner, Textarea } from '../components/ui';
-
-const STUDIO_TUTORIAL_KEY = 'bloxer-studio-tutorial-seen-v1';
+import { STUDIO_TUTORIAL_KEY, StudioTutorial } from '../studio/Tutorial';
 
 export default function StudioEditorPage() {
   const { projectId = '' } = useParams();
@@ -648,7 +647,7 @@ export default function StudioEditorPage() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-ink-950">
-      <header className="z-20 border-b border-white/[0.07] bg-ink-900">
+      <header data-tutorial="toolbar" className="z-20 border-b border-white/[0.07] bg-ink-900">
         <div className="flex h-12 items-center gap-1.5 px-2 sm:h-14 sm:px-3">
           <Link to="/studio" className="mr-1 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-white/50 hover:bg-white/[0.06] hover:text-white">
             <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">Studio</span>
@@ -676,7 +675,7 @@ export default function StudioEditorPage() {
           </div>
 
           <div className="ml-auto flex items-center gap-1">
-            <div className="hidden rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5 sm:flex">
+            <div data-tutorial="tools" className="hidden rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5 sm:flex">
               {tools.map((item) => (
                 <button
                   key={item.value}
@@ -692,7 +691,7 @@ export default function StudioEditorPage() {
             <IconButton label="Redo" size="sm" onClick={redo} disabled={!canRedo}><Redo2 className="h-4 w-4" /></IconButton>
             <IconButton label="Capture thumbnail" size="sm" onClick={() => void captureThumbnail()}><Camera className="h-4 w-4" /></IconButton>
             <IconButton label="Version history" size="sm" onClick={() => void openVersions()}><History className="h-4 w-4" /></IconButton>
-            <IconButton label="Studio tutorial" size="sm" onClick={() => setTutorialOpen(true)}><CircleHelp className="h-4 w-4" /></IconButton>
+            <IconButton data-tutorial="help" label="Studio tutorial" size="sm" onClick={() => setTutorialOpen(true)}><CircleHelp className="h-4 w-4" /></IconButton>
             <Button size="sm" variant="secondary" onClick={() => { setAiOperation(scene.objects.length <= 3 && new URLSearchParams(window.location.search).get('ai') === '1' ? 'generate' : 'edit'); setAiOpen(true); }} icon={<Sparkles className="h-3.5 w-3.5" />}>
               <span className="hidden sm:inline">{aiOperation === 'generate' ? 'Create with AI' : 'Edit with AI'}</span><span className="sm:hidden">AI</span>
             </Button>
@@ -700,10 +699,10 @@ export default function StudioEditorPage() {
             <Button size="sm" variant="secondary" onClick={() => void save()} loading={saving} icon={<Save className="h-3.5 w-3.5" />} className="hidden sm:inline-flex">
               Save
             </Button>
-            <Button size="sm" variant={preview ? 'primary' : 'secondary'} onClick={() => setPreview((value) => !value)} icon={preview ? <Eye className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}>
+            <Button data-tutorial="test" size="sm" variant={preview ? 'primary' : 'secondary'} onClick={() => setPreview((value) => !value)} icon={preview ? <Eye className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}>
               {preview ? 'Exit test' : 'Test'}
             </Button>
-            <Button size="sm" onClick={() => setPublishOpen(true)} icon={<Upload className="h-3.5 w-3.5" />}>
+            <Button data-tutorial="publish" size="sm" onClick={() => setPublishOpen(true)} icon={<Upload className="h-3.5 w-3.5" />}>
               Publish
             </Button>
           </div>
@@ -739,7 +738,7 @@ export default function StudioEditorPage() {
       <div className="relative flex min-h-0 flex-1">
         {/* Left panel */}
         <aside className="hidden w-60 shrink-0 flex-col border-r border-white/[0.07] bg-ink-900/70 md:flex">
-          <div className="grid grid-cols-4 border-b border-white/[0.07]">
+          <div data-tutorial="tabs" className="grid grid-cols-4 border-b border-white/[0.07]">
             {([
               { id: 'hierarchy', icon: Layers, label: 'Objects' },
               { id: 'assets', icon: Cuboid, label: 'Assets' },
@@ -749,6 +748,7 @@ export default function StudioEditorPage() {
             ] as const).map((item) => (
               <button
                 key={item.id}
+                data-tutorial={item.id === 'assets' || item.id === 'characters' ? item.id : undefined}
                 onClick={() => setTab(item.id)}
                 className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition ${tab === item.id ? 'bg-accent/15 text-accent-200' : 'text-white/40 hover:text-white'}`}
               >
@@ -760,7 +760,7 @@ export default function StudioEditorPage() {
         </aside>
 
         {/* Viewport */}
-        <div className="relative min-w-0 flex-1" onDragOver={(event) => event.preventDefault()} onDrop={drop}>
+        <div data-tutorial="viewport" className="relative min-w-0 flex-1" onDragOver={(event) => event.preventDefault()} onDrop={drop}>
           <SceneViewport preview={preview} />
           {preview && (
             <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-3">
@@ -782,7 +782,7 @@ export default function StudioEditorPage() {
         </div>
 
         {/* Right inspector */}
-        <aside className="hidden w-64 shrink-0 border-l border-white/[0.07] bg-ink-900/70 lg:block">
+        <aside data-tutorial="inspector" className="hidden w-64 shrink-0 border-l border-white/[0.07] bg-ink-900/70 lg:block">
           <InspectorPanel />
         </aside>
 
@@ -934,34 +934,7 @@ export default function StudioEditorPage() {
         </div>
       </Modal>
 
-      <Modal
-        open={tutorialOpen}
-        onClose={closeTutorial}
-        title="Welcome to Game Studio"
-        description="A quick guide to building, testing, and publishing your game."
-        size="lg"
-        footer={<Button onClick={closeTutorial}>Start creating</Button>}
-      >
-        <div className="space-y-3 text-sm text-white/65">
-          <section className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-3.5">
-            <h3 className="font-semibold text-white">1. Build your scene</h3>
-            <p className="mt-1">Use the Scene tab to select and organize objects. Open Assets to add objects to the level. Drag in the viewport to look around, then select an object to edit its position, rotation, scale, and appearance in the Inspector.</p>
-          </section>
-          <section className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-3.5">
-            <h3 className="font-semibold text-white">2. Add gameplay</h3>
-            <p className="mt-1">Use Logic to connect triggers such as collecting an item or touching a checkpoint to supported actions like adding score, opening a door, or showing a message. Scripts are for advanced custom behavior.</p>
-          </section>
-          <section className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-3.5">
-            <h3 className="font-semibold text-white">3. Test and save</h3>
-            <p className="mt-1">Choose Test to preview movement and jumping. Save or press Ctrl+S to keep your changes; Studio also saves automatically. Use undo and redo if you want to step back.</p>
-          </section>
-          <section className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-3.5">
-            <h3 className="font-semibold text-white">4. Publish and invite players</h3>
-            <p className="mt-1">Choose Publish when your game is ready and follow the prompts to set its details. Use Create with AI in the toolbar to generate a scene from a description, or Edit with AI to change the current game. Open this guide again any time with the question mark button.</p>
-          </section>
-          <p className="text-xs text-white/40">Keyboard shortcuts: Q select, W move, E rotate, R scale, Ctrl+S save, Ctrl+Z undo, and Delete remove the selected object.</p>
-        </div>
-      </Modal>
+      <StudioTutorial open={tutorialOpen} onClose={closeTutorial} />
     </div>
   );
 }

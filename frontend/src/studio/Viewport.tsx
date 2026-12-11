@@ -3,13 +3,14 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Grid, OrbitControls, TransformControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { SceneData, SceneObject } from '@bloxer/shared';
-import { resolveKenneyAsset } from '@bloxer/shared';
+import { KENNEY_ASSETS, resolveKenneyAsset, sceneObjectHalfExtents } from '@bloxer/shared';
 import { useEditorStore, type EditorTool } from './store';
 import { setCanvasCapture, setDropProjector } from './capture';
 import { Canvas2DViewport } from './Canvas2DViewport';
 import { WorldAtmosphere } from '../player/Atmosphere';
 import { getGraphicsProfile } from '../lib/graphics';
 import { KenneyModel } from '../assets/KenneyModel';
+import { useControlStore } from '../store/controls';
 
 /**
  * Every scene object is backed by a bundled Kenney model. Legacy scenes may
@@ -77,7 +78,7 @@ function SceneObjectNode({
         {selected && interactive && (
           <mesh position={[0, 0, 0]} visible={false}>
             <boxGeometry args={[1.2, 1.2, 1.2]} />
-            <meshBasicMaterial color="#7c5cff" wireframe />
+            <meshBasicMaterial color="#ffffff" wireframe />
           </mesh>
         )}
       </group>
@@ -163,7 +164,7 @@ function EditorScene({ preview = false }: { preview?: boolean }) {
       />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
         <planeGeometry args={[400, 400]} />
-        <meshStandardMaterial color="#0b0b13" roughness={1} metalness={0} />
+        <meshStandardMaterial color="#0a0a0a" roughness={1} metalness={0} />
       </mesh>
       {scene.objects.map((object) => (
         <SceneObjectNode key={object.id} object={object} selected={selectedId === object.id} onSelect={select} interactive={!preview} />
@@ -178,20 +179,27 @@ function EditorScene({ preview = false }: { preview?: boolean }) {
 function LocalPreview({ scene }: { scene: SceneData }) {
   const { camera, gl } = useThree();
   const is2D = scene.world.gameMode === '2d';
+  const preferredCharacter = useControlStore((state) => state.characterId);
+  const characterId = useMemo(() => {
+    const models = KENNEY_ASSETS.filter((asset) => asset.type === 'character');
+    if (preferredCharacter && models.some((model) => model.id === preferredCharacter)) return preferredCharacter;
+    return models[0]?.id ?? 'kenney:kenney-mini-characters:character-male-a';
+  }, [preferredCharacter]);
   const keys = useRef<Record<string, boolean>>({});
   const velocity = useRef(new THREE.Vector3());
-  const playerPosition = useRef(new THREE.Vector3(scene.spawn.position.x, scene.spawn.position.y + 1, scene.spawn.position.z));
+  const playerPosition = useRef(new THREE.Vector3(scene.spawn.position.x, scene.spawn.position.y + 0.2, scene.spawn.position.z));
   const avatar = useRef<THREE.Group>(null);
-  const yaw = useRef(scene.spawn.rotationY);
+  const yaw = useRef(scene.spawn.rotationY ?? 0);
   const pitch = useRef(0);
   const grounded = useRef(false);
   const dragging = useRef(false);
+  const lastX = useRef(0);
+  const lastY = useRef(0);
+  const clip = useRef<'idle' | 'walk' | 'run' | 'jump'>('idle');
+  const [animation, setAnimation] = useState<'idle' | 'walk' | 'run' | 'jump'>('idle');
 
   useEffect(() => {
-    if (is2D) camera.position.set(scene.spawn.position.x, scene.spawn.position.y + 4, scene.spawn.position.z + 28);
-    else camera.position.set(scene.spawn.position.x, scene.spawn.position.y + 1.6, scene.spawn.position.z);
     camera.rotation.order = 'YXZ';
-    camera.rotation.set(0, yaw.current, 0);
     const element = gl.domElement;
     const down = (event: KeyboardEvent) => {
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft'].includes(event.code)) {
@@ -199,47 +207,57 @@ function LocalPreview({ scene }: { scene: SceneData }) {
         keys.current[event.code] = true;
       }
     };
-    const up = (event: KeyboardEvent) => {
-      keys.current[event.code] = false;
-    };
-    const pointerDown = () => {
+    const up = (event: KeyboardEvent) => { keys.current[event.code] = false; };
+    const pointerDown = (event: PointerEvent) => {
       dragging.current = true;
-      try {
-        const request = element.requestPointerLock?.();
-        if (request && typeof request.catch === 'function') {
-          void request.catch(() => undefined);
-        }
-      } catch {
-        // Pointer lock is optional; mouse drag look remains available without it.
-      }
+      lastX.current = event.clientX;
+      lastY.current = event.clientY;
+      element.setPointerCapture?.(event.pointerId);
     };
-    const pointerUp = () => {
-      dragging.current = false;
-    };
-    const move = (event: MouseEvent) => {
+    const pointerMove = (event: PointerEvent) => {
       if (!dragging.current) return;
-      yaw.current -= event.movementX * 0.0032;
-      pitch.current = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, pitch.current - event.movementY * 0.0032));
+      yaw.current -= (event.clientX - lastX.current) * 0.0034;
+      pitch.current = Math.max(-0.9, Math.min(0.9, pitch.current + (event.clientY - lastY.current) * 0.0034));
+      lastX.current = event.clientX;
+      lastY.current = event.clientY;
     };
-    const keydown = down;
-    window.addEventListener('keydown', keydown);
+    const pointerUp = (event: PointerEvent) => {
+      dragging.current = false;
+      try { element.releasePointerCapture?.(event.pointerId); } catch { /* optional */ }
+    };
+    window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
-    if (!is2D) {
-      element.addEventListener('mousedown', pointerDown);
-      window.addEventListener('mouseup', pointerUp);
-      document.addEventListener('mousemove', move);
-    }
+    element.addEventListener('pointerdown', pointerDown);
+    element.addEventListener('pointermove', pointerMove);
+    window.addEventListener('pointerup', pointerUp);
     return () => {
-      window.removeEventListener('keydown', keydown);
+      window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
-      element.removeEventListener('mousedown', pointerDown);
-      window.removeEventListener('mouseup', pointerUp);
-      document.removeEventListener('mousemove', move);
+      element.removeEventListener('pointerdown', pointerDown);
+      element.removeEventListener('pointermove', pointerMove);
+      window.removeEventListener('pointerup', pointerUp);
     };
-  }, [camera, gl, is2D, scene]);
+  }, [camera, gl]);
 
-  useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.05);
+  useFrame((_state, delta) => {
+    const dt = Math.min(delta, 0.1);
+    const bodyHeight = 1.75;
+    const radius = 0.4;
+    const solids = scene.objects
+      .filter((object) => object.collidable && object.kind !== 'water' && object.visible)
+      .map((object) => {
+        const half = sceneObjectHalfExtents(object);
+        return {
+          id: object.id,
+          minX: object.position.x - half.x, maxX: object.position.x + half.x,
+          minY: object.position.y - half.y, maxY: object.position.y + half.y,
+          minZ: object.position.z - half.z, maxZ: object.position.z + half.z,
+        };
+      });
+    const overlapsColumn = (box: typeof solids[number], x: number, z: number) =>
+      x + radius > box.minX && x - radius < box.maxX && z + radius > box.minZ && z - radius < box.maxZ;
+    const overlapsVertical = (box: typeof solids[number], y: number) => y + bodyHeight > box.minY + 0.001 && y < box.maxY - 0.001;
+
     if (is2D) {
       const inputX = Number(keys.current.KeyD) - Number(keys.current.KeyA);
       const speed = keys.current.ShiftLeft ? 12 : scene.world.walkSpeed;
@@ -248,15 +266,14 @@ function LocalPreview({ scene }: { scene: SceneData }) {
       playerPosition.current.x += velocity.current.x * dt;
       playerPosition.current.y += velocity.current.y * dt;
       playerPosition.current.z = scene.spawn.position.z;
-      let floor = 0;
-      for (const object of scene.objects) {
-        if (!object.collidable || object.kind === 'water') continue;
-        const halfX = Math.abs(object.scale.x || 1) / 2;
-        const halfZ = Math.abs(object.scale.z || 1) / 2;
-        const top = object.position.y + Math.abs(object.scale.y || 1) / 2;
-        if (playerPosition.current.x > object.position.x - halfX && playerPosition.current.x < object.position.x + halfX && playerPosition.current.z > object.position.z - halfZ && playerPosition.current.z < object.position.z + halfZ && top <= playerPosition.current.y + 0.2) floor = Math.max(floor, top);
+      let floor = -Infinity;
+      let landed = false;
+      for (const box of solids) {
+        if (overlapsColumn(box, playerPosition.current.x, playerPosition.current.z) && velocity.current.y <= 0 && playerPosition.current.y <= box.maxY + 0.02) {
+          if (box.maxY > floor) { floor = box.maxY; landed = true; }
+        }
       }
-      if (playerPosition.current.y <= floor) {
+      if (landed) {
         playerPosition.current.y = floor;
         velocity.current.y = 0;
         grounded.current = true;
@@ -265,64 +282,88 @@ function LocalPreview({ scene }: { scene: SceneData }) {
         velocity.current.y = scene.world.jumpVelocity;
         grounded.current = false;
       }
-      camera.position.set(playerPosition.current.x, scene.spawn.position.y + 4, scene.spawn.position.z + 28);
-      avatar.current?.position.copy(playerPosition.current);
-      return;
-    }
-    camera.rotation.set(pitch.current, yaw.current, 0);
-    const speed = keys.current.ShiftLeft ? 12 : scene.world.walkSpeed;
-    const forward = new THREE.Vector3(-Math.sin(yaw.current), 0, -Math.cos(yaw.current));
-    const right = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current));
-    const wish = new THREE.Vector3();
-    if (keys.current.KeyW) wish.add(forward);
-    if (keys.current.KeyS) wish.sub(forward);
-    if (keys.current.KeyD) wish.add(right);
-    if (keys.current.KeyA) wish.sub(right);
-    if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
-    velocity.current.x = THREE.MathUtils.damp(velocity.current.x, wish.x, 14, dt);
-    velocity.current.z = THREE.MathUtils.damp(velocity.current.z, wish.z, 14, dt);
-    velocity.current.y -= scene.world.gravity * dt;
-
-    camera.position.x += velocity.current.x * dt;
-    camera.position.z += velocity.current.z * dt;
-    camera.position.y += velocity.current.y * dt;
-
-    // Simple floor collision against static collidable boxes near the player.
-    let floor = 0;
-    for (const object of scene.objects) {
-      if (!object.collidable || object.kind === 'water') continue;
-      const top = object.position.y + (object.scale.y || 1) / 2;
-      const halfX = (object.scale.x || 1) / 2;
-      const halfZ = (object.scale.z || 1) / 2;
-      if (
-        camera.position.x > object.position.x - halfX &&
-        camera.position.x < object.position.x + halfX &&
-        camera.position.z > object.position.z - halfZ &&
-        camera.position.z < object.position.z + halfZ
-      ) {
-        if (top <= camera.position.y + 0.1) floor = Math.max(floor, top);
-      }
-    }
-    const eye = 1.6;
-    if (camera.position.y <= floor + eye) {
-      camera.position.y = floor + eye;
-      velocity.current.y = 0;
-      grounded.current = true;
+      camera.position.set(playerPosition.current.x, playerPosition.current.y + 5, playerPosition.current.z + 26);
+      camera.lookAt(playerPosition.current.x, playerPosition.current.y + 1, playerPosition.current.z);
     } else {
+      const speed = keys.current.ShiftLeft ? 12 : scene.world.walkSpeed;
+      const forward = new THREE.Vector3(-Math.sin(yaw.current), 0, -Math.cos(yaw.current));
+      const right = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current));
+      const wish = new THREE.Vector3();
+      if (keys.current.KeyW) wish.add(forward);
+      if (keys.current.KeyS) wish.sub(forward);
+      if (keys.current.KeyD) wish.add(right);
+      if (keys.current.KeyA) wish.sub(right);
+      if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
+      velocity.current.x = THREE.MathUtils.damp(velocity.current.x, wish.x, grounded.current ? 16 : 5, dt);
+      velocity.current.z = THREE.MathUtils.damp(velocity.current.z, wish.z, grounded.current ? 16 : 5, dt);
+      velocity.current.y -= scene.world.gravity * dt;
+
+      // X then Z with step-up, then swept Y.
+      playerPosition.current.x += velocity.current.x * dt;
+      for (const box of solids) {
+        if (!overlapsVertical(box, playerPosition.current.y) || !overlapsColumn(box, playerPosition.current.x, playerPosition.current.z)) continue;
+        const stepUp = box.maxY - playerPosition.current.y;
+        if (grounded.current && stepUp > 0 && stepUp <= 0.55) { playerPosition.current.y = box.maxY; continue; }
+        playerPosition.current.x = velocity.current.x >= 0 ? box.minX - radius : box.maxX + radius;
+        velocity.current.x = 0;
+      }
+      playerPosition.current.z += velocity.current.z * dt;
+      for (const box of solids) {
+        if (!overlapsVertical(box, playerPosition.current.y) || !overlapsColumn(box, playerPosition.current.x, playerPosition.current.z)) continue;
+        const stepUp = box.maxY - playerPosition.current.y;
+        if (grounded.current && stepUp > 0 && stepUp <= 0.55) { playerPosition.current.y = box.maxY; continue; }
+        playerPosition.current.z = velocity.current.z >= 0 ? box.minZ - radius : box.maxZ + radius;
+        velocity.current.z = 0;
+      }
+      const previousY = playerPosition.current.y;
+      playerPosition.current.y += velocity.current.y * dt;
       grounded.current = false;
+      let landedTop = -Infinity;
+      for (const box of solids) {
+        if (!overlapsColumn(box, playerPosition.current.x, playerPosition.current.z)) continue;
+        if (velocity.current.y <= 0 && previousY >= box.maxY - 0.08 && playerPosition.current.y <= box.maxY + 0.02) {
+          landedTop = Math.max(landedTop, box.maxY);
+        } else if (velocity.current.y > 0 && previousY + bodyHeight <= box.minY + 0.06 && playerPosition.current.y + bodyHeight >= box.minY) {
+          playerPosition.current.y = box.minY - bodyHeight;
+          velocity.current.y = 0;
+        }
+      }
+      if (landedTop > -Infinity) {
+        playerPosition.current.y = landedTop;
+        velocity.current.y = 0;
+        grounded.current = true;
+      }
+      if (keys.current.Space && grounded.current) {
+        velocity.current.y = scene.world.jumpVelocity;
+        grounded.current = false;
+      }
+
+      // Third-person camera.
+      const distance = 5.2;
+      const target = new THREE.Vector3(playerPosition.current.x, playerPosition.current.y + 1.3, playerPosition.current.z);
+      const offset = new THREE.Vector3(
+        Math.sin(yaw.current) * Math.cos(pitch.current) * distance,
+        Math.sin(pitch.current) * distance + 1.4,
+        Math.cos(yaw.current) * Math.cos(pitch.current) * distance,
+      );
+      camera.position.lerp(target.clone().add(offset), 1 - Math.exp(-16 * dt));
+      camera.lookAt(target);
     }
-    if (keys.current.Space && grounded.current) {
-      velocity.current.y = scene.world.jumpVelocity;
-      grounded.current = false;
+
+    if (avatar.current) {
+      avatar.current.position.copy(playerPosition.current);
+      avatar.current.rotation.set(0, yaw.current + Math.PI, 0);
     }
+    const speedNow = Math.hypot(velocity.current.x, velocity.current.z);
+    const next: typeof clip.current = !grounded.current ? 'jump' : speedNow > 0.6 ? (keys.current.ShiftLeft ? 'run' : 'walk') : 'idle';
+    if (next !== clip.current) { clip.current = next; setAnimation(next); }
   });
 
   return (
-    <group ref={avatar} visible={is2D}>
-      <mesh position={[0, 0.9, 0]} castShadow><boxGeometry args={[0.62, 0.95, 0.38]} /><meshStandardMaterial color="#7c5cff" roughness={0.62} /></mesh>
-      <mesh position={[0, 1.58, 0]} castShadow><sphereGeometry args={[0.28, 14, 10]} /><meshStandardMaterial color="#f2c9a0" roughness={0.72} /></mesh>
-      <mesh position={[-0.17, 0.28, 0]} castShadow><boxGeometry args={[0.2, 0.52, 0.22]} /><meshStandardMaterial color="#aab4c8" roughness={0.75} /></mesh>
-      <mesh position={[0.17, 0.28, 0]} castShadow><boxGeometry args={[0.2, 0.52, 0.22]} /><meshStandardMaterial color="#aab4c8" roughness={0.75} /></mesh>
+    <group ref={avatar}>
+      <Suspense fallback={null}>
+        <KenneyModel assetId={characterId} animation={animation} fitHeight={1.75} />
+      </Suspense>
     </group>
   );
 }

@@ -4,7 +4,7 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Socket } from 'socket.io-client';
 import type { PlayerNetState, SceneData, SceneObject } from '@bloxer/shared';
-import { KENNEY_ASSETS, SOCKET_EVENTS, resolveKenneyAsset } from '@bloxer/shared';
+import { KENNEY_ASSETS, SOCKET_EVENTS, resolveKenneyAsset, sceneObjectHalfExtents } from '@bloxer/shared';
 import { usePlayerInput } from './input';
 import { WorldAtmosphere } from './Atmosphere';
 import { KenneyModel } from '../assets/KenneyModel';
@@ -125,20 +125,13 @@ export function RemotePlayers({ players, selfId }: { players: PlayerNetState[]; 
         .filter((player) => player.userId !== selfId)
         .map((player) => (
           <group key={player.id} position={[player.position.x, player.position.y, player.position.z]} rotation={[0, player.rotationY + Math.PI, 0]}>
-            {playerModels.length > 0 ? (
-              <Suspense fallback={null}>
-                <KenneyModel
-                  assetId={playerModels[[...player.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % playerModels.length]!.id}
-                  animation={player.animation}
-                  fitHeight={1.75}
-                />
-              </Suspense>
-            ) : <>
-              <mesh position={[0, 0.8, 0]} castShadow>
-                <boxGeometry args={[0.75, 1.1, 0.45]} />
-                <meshStandardMaterial color="#7c5cff" roughness={0.6} />
-              </mesh>
-            </>}
+            <Suspense fallback={null}>
+              <KenneyModel
+                assetId={playerModels[[...player.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % Math.max(1, playerModels.length)]!.id}
+                animation={player.animation}
+                fitHeight={1.75}
+              />
+            </Suspense>
             <Html center position={[0, 2.35, 0]} distanceFactor={16} zIndexRange={[10, 0]}>
               <div className="pointer-events-none whitespace-nowrap rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
                 {player.displayName}
@@ -244,31 +237,6 @@ export function PlayerController({ scene, socket, selfId, collected, onCollect, 
     [scene.objects],
   );
   const raceCheckpoints = useMemo(() => scene.objects.filter(isCheckpoint), [scene.objects]);
-
-  const collisionGrid = useMemo(() => {
-    const cellSize = 24;
-    const cells = new Map<string, SceneObject[]>();
-    const large: SceneObject[] = [];
-    const all = [...collidable, ...timedPlatforms];
-    for (const object of all) {
-      const halfX = Math.abs(object.scale.x || 1) / 2;
-      const halfZ = Math.abs(object.scale.z || 1) / 2;
-      const minX = Math.floor((object.position.x - halfX) / cellSize);
-      const maxX = Math.floor((object.position.x + halfX) / cellSize);
-      const minZ = Math.floor((object.position.z - halfZ) / cellSize);
-      const maxZ = Math.floor((object.position.z + halfZ) / cellSize);
-      if ((maxX - minX + 1) * (maxZ - minZ + 1) > 256) { large.push(object); continue; }
-      for (let x = minX; x <= maxX; x += 1) {
-        for (let z = minZ; z <= maxZ; z += 1) {
-          const key = `${x}:${z}`;
-          const bucket = cells.get(key);
-          if (bucket) bucket.push(object);
-          else cells.set(key, [object]);
-        }
-      }
-    }
-    return { cellSize, cells, large };
-  }, [collidable, timedPlatforms]);
 
   useEffect(() => {
     const preference = getControlSettings().cameraPreference;
@@ -404,71 +372,165 @@ export function PlayerController({ scene, socket, selfId, collected, onCollect, 
     let sprinting = input.sprint || keys.current.ShiftLeft || keys.current.ShiftRight;
     let crouching = input.crouch || keys.current.KeyC;
 
-    if (playing) {
-      if (racing) {
-        const steer = (keys.current.KeyD || keys.current.ArrowRight ? 1 : 0) - (keys.current.KeyA || keys.current.ArrowLeft ? 1 : 0) + input.moveX;
-        const throttle = (keys.current.KeyW || keys.current.ArrowUp ? 1 : 0) - (keys.current.KeyS || keys.current.ArrowDown ? 1 : 0) + input.throttle;
-        const braking = input.brake || keys.current.Space || input.handbrake;
-        const maxSpeed = (scene.world.walkSpeed ?? 10) * 2.8;
-        const accel = 16;
-        vehicleSpeed.current = THREE.MathUtils.damp(vehicleSpeed.current, Math.max(0, throttle) * maxSpeed, throttle > 0 ? 1.8 : 4.5, dt);
-        if (braking) vehicleSpeed.current = Math.max(0, vehicleSpeed.current - 28 * dt);
-        if (throttle < 0) vehicleSpeed.current = Math.max(0, vehicleSpeed.current - 12 * dt);
-        if (vehicleSpeed.current < 0.1) vehicleSpeed.current = 0;
-        const turnRate = 1.7 * Math.min(1, vehicleSpeed.current / Math.max(1, maxSpeed * 0.35));
-        yaw.current -= steer * turnRate * dt * (input.handbrake ? 1.5 : 1);
-        targetYaw.current = yaw.current;
-        playerState.yaw = yaw.current;
-        const forwardX = -Math.sin(yaw.current);
-        const forwardZ = -Math.cos(yaw.current);
-        position.current.x += forwardX * vehicleSpeed.current * dt;
-        position.current.z += forwardZ * vehicleSpeed.current * dt;
-        velocity.current.set(forwardX * vehicleSpeed.current, 0, forwardZ * vehicleSpeed.current);
-        playerState.inVehicle = true;
-        playerState.speed = vehicleSpeed.current;
-        runtime.setSpeed(vehicleSpeed.current);
-        if (now - lastHud.current > 140) {
-          lastHud.current = now;
-          runtime.setSpeed(vehicleSpeed.current);
-        }
-      } else {
-        playerState.inVehicle = false;
-        const forwardX = -Math.sin(yaw.current);
-        const forwardZ = -Math.cos(yaw.current);
-        const rightX = Math.cos(yaw.current);
-        const rightZ = -Math.sin(yaw.current);
-        let inputX = input.moveX + (keys.current.KeyD || keys.current.ArrowRight ? 1 : 0) - (keys.current.KeyA || keys.current.ArrowLeft ? 1 : 0);
-        let inputY = input.moveY + (keys.current.KeyW || keys.current.ArrowUp ? 1 : 0) - (keys.current.KeyS || keys.current.ArrowDown ? 1 : 0);
-        const magnitude = Math.hypot(inputX, inputY);
-        if (magnitude > 1) { inputX /= magnitude; inputY /= magnitude; }
-        const aiming = input.aim || (input.fire && genre === 'fps');
-        const speed = (scene.world.walkSpeed ?? 8) * (sprinting ? 1.6 : 1) * (crouching ? 0.5 : 1) * (aiming ? 0.7 : 1);
-        const wishX = (forwardX * inputY + rightX * inputX) * speed;
-        const wishZ = (forwardZ * inputY + rightZ * inputX) * speed;
-        velocity.current.x = THREE.MathUtils.damp(velocity.current.x, wishX, grounded.current ? 16 : 5, dt);
-        velocity.current.z = THREE.MathUtils.damp(velocity.current.z, wishZ, grounded.current ? 16 : 5, dt);
-        velocity.current.y -= scene.world.gravity * dt;
+    const bodyHeight = crouching ? 1.05 : 1.75;
+    const wantsJump = playing && !racing ? input.consumeJump() : false;
+    const maxJumps = genre === 'obby' ? 2 : 1;
+    const time = state.clock.elapsedTime;
 
-        // carry the player with the platform they are standing on
-        if (standingOn.current) {
-          const platform = [...collidable, ...timedPlatforms].find((object) => object.id === standingOn.current);
-          const previous = dynamicPrev.current.get(standingOn.current);
-          if (platform && previous && objectVisibleAt(platform, state.clock.elapsedTime)) {
-            const current = objectPosition3D(platform, state.clock.elapsedTime);
-            position.current.x += current.x - previous.x;
-            position.current.y += current.y - previous.y;
-            position.current.z += current.z - previous.z;
-          }
-        }
+    const forwardX = -Math.sin(yaw.current);
+    const forwardZ = -Math.cos(yaw.current);
+    const rightX = Math.cos(yaw.current);
+    const rightZ = -Math.sin(yaw.current);
 
-        position.current.x += velocity.current.x * dt;
-        position.current.z += velocity.current.z * dt;
-        position.current.y += velocity.current.y * dt;
+    if (playing && racing) {
+      const steer = (keys.current.KeyD || keys.current.ArrowRight ? 1 : 0) - (keys.current.KeyA || keys.current.ArrowLeft ? 1 : 0) + input.moveX;
+      const throttle = (keys.current.KeyW || keys.current.ArrowUp ? 1 : 0) - (keys.current.KeyS || keys.current.ArrowDown ? 1 : 0) + input.throttle;
+      const braking = input.brake || keys.current.Space || input.handbrake;
+      const maxSpeed = (scene.world.walkSpeed ?? 10) * 2.8;
+      vehicleSpeed.current = THREE.MathUtils.damp(vehicleSpeed.current, Math.max(0, throttle) * maxSpeed, throttle > 0 ? 1.8 : 4.5, dt);
+      if (braking) vehicleSpeed.current = Math.max(0, vehicleSpeed.current - 28 * dt);
+      if (throttle < 0) vehicleSpeed.current = Math.max(0, vehicleSpeed.current - 12 * dt);
+      if (vehicleSpeed.current < 0.1) vehicleSpeed.current = 0;
+      const turnRate = 1.7 * Math.min(1, vehicleSpeed.current / Math.max(1, maxSpeed * 0.35));
+      yaw.current -= steer * turnRate * dt * (input.handbrake ? 1.5 : 1);
+      targetYaw.current = yaw.current;
+      playerState.yaw = yaw.current;
+      position.current.x += forwardX * vehicleSpeed.current * dt;
+      position.current.z += forwardZ * vehicleSpeed.current * dt;
+      velocity.current.set(forwardX * vehicleSpeed.current, 0, forwardZ * vehicleSpeed.current);
+      playerState.inVehicle = true;
+      playerState.speed = vehicleSpeed.current;
+      runtime.setSpeed(vehicleSpeed.current);
+    } else if (playing) {
+      playerState.inVehicle = false;
+    }
+
+    // Desired horizontal motion for this frame.
+    let wishX = 0;
+    let wishZ = 0;
+    if (playing && !racing) {
+      let inputX = input.moveX + (keys.current.KeyD || keys.current.ArrowRight ? 1 : 0) - (keys.current.KeyA || keys.current.ArrowLeft ? 1 : 0);
+      let inputY = input.moveY + (keys.current.KeyW || keys.current.ArrowUp ? 1 : 0) - (keys.current.KeyS || keys.current.ArrowDown ? 1 : 0);
+      const magnitude = Math.hypot(inputX, inputY);
+      if (magnitude > 1) { inputX /= magnitude; inputY /= magnitude; }
+      const aiming = input.aim || (input.fire && genre === 'fps');
+      const speed = (scene.world.walkSpeed ?? 8) * (sprinting ? 1.6 : 1) * (crouching ? 0.5 : 1) * (aiming ? 0.7 : 1);
+      wishX = (forwardX * inputY + rightX * inputX) * speed;
+      wishZ = (forwardZ * inputY + rightZ * inputX) * speed;
+    }
+
+    // World-space colliders built from the same geometry the renderer draws.
+    const solids = [...collidable, ...timedPlatforms]
+      .filter((object) => objectVisibleAt(object, time))
+      .map((object) => {
+        const p = objectPosition3D(object, time);
+        const half = sceneObjectHalfExtents(object);
+        return {
+          id: object.id,
+          minX: p.x - half.x, maxX: p.x + half.x,
+          minY: p.y - half.y, maxY: p.y + half.y,
+          minZ: p.z - half.z, maxZ: p.z + half.z,
+        };
+      });
+
+    const overlapsColumn = (box: { minX: number; maxX: number; minZ: number; maxZ: number }, x: number, z: number) =>
+      x + PLAYER_RADIUS > box.minX && x - PLAYER_RADIUS < box.maxX &&
+      z + PLAYER_RADIUS > box.minZ && z - PLAYER_RADIUS < box.maxZ;
+    const overlapsVertical = (box: { minY: number; maxY: number }, y: number) =>
+      y + bodyHeight > box.minY + 0.001 && y < box.maxY - 0.001;
+
+    // Carry the player with the platform they are standing on (once per frame).
+    if (playing && !racing && standingOn.current) {
+      const platform = [...collidable, ...timedPlatforms].find((object) => object.id === standingOn.current);
+      const previous = dynamicPrev.current.get(standingOn.current);
+      if (platform && previous && objectVisibleAt(platform, time)) {
+        const current = objectPosition3D(platform, time);
+        position.current.x += current.x - previous.x;
+        position.current.y += current.y - previous.y;
+        position.current.z += current.z - previous.z;
       }
     }
 
-    // world dynamic snapshots for platform carry + camera collision
-    const time = state.clock.elapsedTime;
+    const stepPhysics = (sdt: number) => {
+      velocity.current.x = THREE.MathUtils.damp(velocity.current.x, wishX, grounded.current ? 16 : 5, sdt);
+      velocity.current.z = THREE.MathUtils.damp(velocity.current.z, wishZ, grounded.current ? 16 : 5, sdt);
+      velocity.current.y -= scene.world.gravity * sdt;
+
+      // Move and resolve X.
+      position.current.x += velocity.current.x * sdt;
+      for (const box of solids) {
+        if (!overlapsVertical(box, position.current.y) || !overlapsColumn(box, position.current.x, position.current.z)) continue;
+        const stepUp = box.maxY - position.current.y;
+        if (grounded.current && stepUp > 0 && stepUp <= 0.55) { position.current.y = box.maxY; continue; }
+        if (velocity.current.x > 0) position.current.x = box.minX - PLAYER_RADIUS;
+        else if (velocity.current.x < 0) position.current.x = box.maxX + PLAYER_RADIUS;
+        else {
+          const toLeft = position.current.x - (box.minX - PLAYER_RADIUS);
+          const toRight = (box.maxX + PLAYER_RADIUS) - position.current.x;
+          position.current.x = toLeft < toRight ? box.minX - PLAYER_RADIUS : box.maxX + PLAYER_RADIUS;
+        }
+        velocity.current.x = 0;
+      }
+
+      // Move and resolve Z.
+      position.current.z += velocity.current.z * sdt;
+      for (const box of solids) {
+        if (!overlapsVertical(box, position.current.y) || !overlapsColumn(box, position.current.x, position.current.z)) continue;
+        const stepUp = box.maxY - position.current.y;
+        if (grounded.current && stepUp > 0 && stepUp <= 0.55) { position.current.y = box.maxY; continue; }
+        if (velocity.current.z > 0) position.current.z = box.minZ - PLAYER_RADIUS;
+        else if (velocity.current.z < 0) position.current.z = box.maxZ + PLAYER_RADIUS;
+        else {
+          const toBack = position.current.z - (box.minZ - PLAYER_RADIUS);
+          const toFront = (box.maxZ + PLAYER_RADIUS) - position.current.z;
+          position.current.z = toBack < toFront ? box.minZ - PLAYER_RADIUS : box.maxZ + PLAYER_RADIUS;
+        }
+        velocity.current.z = 0;
+      }
+
+      // Move and resolve Y (swept, so thin floors cannot be tunnelled through).
+      const previousY = position.current.y;
+      position.current.y += velocity.current.y * sdt;
+      grounded.current = false;
+      let landedTop = -Infinity;
+      let landedId: string | null = null;
+      for (const box of solids) {
+        if (!overlapsColumn(box, position.current.x, position.current.z)) continue;
+        if (velocity.current.y <= 0 && previousY >= box.maxY - 0.08 && position.current.y <= box.maxY + 0.02) {
+          if (box.maxY > landedTop) { landedTop = box.maxY; landedId = box.id; }
+        } else if (velocity.current.y > 0 && previousY + bodyHeight <= box.minY + 0.06 && position.current.y + bodyHeight >= box.minY) {
+          position.current.y = box.minY - bodyHeight;
+          velocity.current.y = 0;
+        }
+      }
+      if (landedId) {
+        position.current.y = landedTop;
+        velocity.current.y = 0;
+        grounded.current = true;
+        jumps.current = 0;
+        standingOn.current = landedId;
+      } else {
+        standingOn.current = null;
+      }
+    };
+
+    if (playing && !racing) {
+      // Fixed sub-steps: stable at any frame-rate, no tunnelling through thin
+      // Kenney platforms when a device hitches.
+      const stepCount = Math.min(8, Math.max(1, Math.ceil(delta / (1 / 60))));
+      const stepDt = Math.min(delta, 0.1) / stepCount;
+      for (let step = 0; step < stepCount; step += 1) stepPhysics(stepDt);
+
+      if (wantsJump && (grounded.current || jumps.current < maxJumps)) {
+        velocity.current.y = scene.world.jumpVelocity;
+        grounded.current = false;
+        jumps.current += 1;
+        standingOn.current = null;
+        playSfx('jump');
+      }
+    }
+
+    // World dynamic snapshots for next frame's platform carry + camera collision.
     for (const object of [...collidable, ...timedPlatforms]) {
       const current = objectPosition3D(object, time);
       dynamicPrev.current.set(object.id, new THREE.Vector3(current.x, current.y, current.z));
@@ -479,81 +541,18 @@ export function PlayerController({ scene, socket, selfId, collected, onCollect, 
       position.current.z = THREE.MathUtils.clamp(position.current.z, -480, 480);
     }
 
-    // -------- collision / floors --------
-    let floor = -Infinity;
-    let floorObject: string | null = null;
-    const cellX = Math.floor(position.current.x / collisionGrid.cellSize);
-    const cellZ = Math.floor(position.current.z / collisionGrid.cellSize);
-    const candidates = [...(collisionGrid.cells.get(`${cellX}:${cellZ}`) ?? []), ...collisionGrid.large];
-    const seen = new Set<string>();
-    const bodyHeight = crouching ? 1.05 : 1.45;
-    for (const object of candidates) {
-      if (seen.has(object.id)) continue;
-      seen.add(object.id);
-      if (!objectVisibleAt(object, time)) continue;
-      const p = objectPosition3D(object, time);
-      const halfX = Math.abs(object.scale.x || 1) / 2;
-      const halfY = Math.abs(object.scale.y || 1) / 2;
-      const halfZ = Math.abs(object.scale.z || 1) / 2;
-      if (object.scale.y > 1.4) {
-        const insideX = position.current.x > p.x - halfX - PLAYER_RADIUS && position.current.x < p.x + halfX + PLAYER_RADIUS;
-        const insideZ = position.current.z > p.z - halfZ - PLAYER_RADIUS && position.current.z < p.z + halfZ + PLAYER_RADIUS;
-        const insideY = position.current.y + bodyHeight > p.y - halfY && position.current.y < p.y + halfY;
-        if (insideX && insideZ && insideY) {
-          const pushX = position.current.x < p.x ? -1 : 1;
-          const pushZ = position.current.z < p.z ? -1 : 1;
-          const dx = Math.abs(position.current.x - p.x) - halfX;
-          const dz = Math.abs(position.current.z - p.z) - halfZ;
-          if (dx > dz) position.current.x = p.x + pushX * (halfX + PLAYER_RADIUS);
-          else position.current.z = p.z + pushZ * (halfZ + PLAYER_RADIUS);
-        }
-      }
-      const top = p.y + halfY;
-      if (
-        position.current.x > p.x - halfX && position.current.x < p.x + halfX &&
-        position.current.z > p.z - halfZ && position.current.z < p.z + halfZ &&
-        top <= position.current.y + 0.35 && top > floor
-      ) {
-        floor = top;
-        floorObject = object.id;
-      }
-    }
-
-    if (position.current.y <= floor) {
-      position.current.y = floor;
-      velocity.current.y = 0;
-      grounded.current = true;
-      jumps.current = 0;
-      standingOn.current = floorObject;
-    } else {
-      // Walking off a ledge consumes the ground jump so only explicit air
-      // jumps (obby double-jump) remain available.
-      if (grounded.current && jumps.current === 0) jumps.current = 1;
-      grounded.current = false;
-      standingOn.current = null;
-    }
-
-    if (playing && !racing) {
-      const wantsJump = input.consumeJump();
-      const maxJumps = genre === 'obby' ? 2 : 1;
-      if (wantsJump && (grounded.current || jumps.current < maxJumps)) {
-        velocity.current.y = scene.world.jumpVelocity;
-        grounded.current = false;
-        jumps.current += 1;
-        playSfx('jump');
-      }
-    }
-
     const serverRespawn = input.consumeRespawn();
     if (serverRespawn) {
       position.current.set(serverRespawn.x, serverRespawn.y + 1, serverRespawn.z);
       velocity.current.set(0, 0, 0);
       vehicleSpeed.current = 0;
+      grounded.current = false;
     } else if (position.current.y < -35) {
       const checkpoint = input.checkpoint ?? scene.spawn.position;
       position.current.set(checkpoint.x, checkpoint.y + 2, checkpoint.z);
       velocity.current.set(0, 0, 0);
       vehicleSpeed.current = 0;
+      grounded.current = false;
       runtime.damage(10);
       runtime.notify('Respawned', 'danger');
       playSfx('hurt');
@@ -564,7 +563,8 @@ export function PlayerController({ scene, socket, selfId, collected, onCollect, 
       for (const object of hazards) {
         if (!objectVisibleAt(object, time)) continue;
         const p = objectPosition3D(object, time);
-        const half = Math.max(Math.abs(object.scale.x), Math.abs(object.scale.y), Math.abs(object.scale.z)) / 2;
+        const extents = sceneObjectHalfExtents(object);
+        const half = Math.max(extents.x, extents.y, extents.z);
         if (Math.hypot(position.current.x - p.x, position.current.y - p.y + 0.5, position.current.z - p.z) < half + 0.7) {
           lastHazard.current = now;
           runtime.damage(object.damage ?? 25);
@@ -762,7 +762,7 @@ function clipCamera(eye: THREE.Vector3, desired: THREE.Vector3, objects: SceneOb
   for (const object of objects) {
     if (!object.collidable || !objectVisibleAt(object, time)) continue;
     const p = objectPosition3D(object, time);
-    const half = new THREE.Vector3(Math.abs(object.scale.x || 1) / 2, Math.abs(object.scale.y || 1) / 2, Math.abs(object.scale.z || 1) / 2);
+    const half = sceneObjectHalfExtents(object);
     const hit = rayAabb(eye, direction, new THREE.Vector3(p.x - half.x, p.y - half.y, p.z - half.z), new THREE.Vector3(p.x + half.x, p.y + half.y, p.z + half.z));
     if (hit !== null && hit < closest) closest = Math.max(0.8, hit - 0.25);
   }

@@ -110,9 +110,9 @@ export default function SettingsPage() {
             })}
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-white/[0.06] pt-4">
-            <div><div className="text-sm font-medium">Accent color</div><div className="text-xs text-white/40">Changes interactive highlights across Bloxer.</div></div>
+            <div><div className="text-sm font-medium">Accent shade</div><div className="text-xs text-white/40">Bloxer is monochrome. Pick a white-to-black accent shade.</div></div>
             <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-              {['#6366f1', '#3b82f6', '#22d3ee', '#10b981', '#f97316', '#ec4899', '#ef4444', '#eab308'].map((color) => <button key={color} aria-label={`Use accent ${color}`} onClick={() => setTheme({ selectedTheme, accentColor: color })} className={`h-7 w-7 rounded-full border-2 ${accentColor === color ? 'border-white ring-2 ring-accent/50' : 'border-transparent'}`} style={{ backgroundColor: color }} />)}
+              {['#ffffff', '#e5e5e5', '#a3a3a3', '#737373', '#404040', '#000000'].map((color) => <button key={color} aria-label={`Use accent ${color}`} onClick={() => setTheme({ selectedTheme, accentColor: color })} className={`h-7 w-7 rounded-full border-2 ${accentColor === color ? 'border-white ring-2 ring-accent/50' : 'border-white/20'}`} style={{ backgroundColor: color }} />)}
               <label className="flex h-8 items-center gap-2 rounded-lg border border-white/10 px-2 text-xs text-white/55">Custom<input aria-label="Custom accent color" type="color" value={accentColor ?? THEME_META[selectedTheme === 'system' ? 'midnight' : selectedTheme].accent} onChange={(event) => setTheme({ selectedTheme, accentColor: event.target.value })} className="h-6 w-7 cursor-pointer border-0 bg-transparent p-0" /></label>
               {accentColor && <button onClick={() => setTheme({ selectedTheme, accentColor: null })} className="text-xs text-white/45 hover:text-white">Theme accent</button>}
             </div>

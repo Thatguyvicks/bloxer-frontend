@@ -1,14 +1,13 @@
 import { assetUrl } from './session';
 
+// Monochrome, high-contrast fallbacks so every game card matches Bloxer.
 const PALETTES: Array<[string, string, string]> = [
-  ['#1b1440', '#7c5cff', '#22d3ee'],
-  ['#07202e', '#0891b2', '#34d399'],
-  ['#2a1024', '#db2777', '#f59e0b'],
-  ['#241305', '#ea580c', '#facc15'],
-  ['#0b2418', '#059669', '#a3e635'],
-  ['#131a3a', '#4f46e5', '#f472b6'],
-  ['#1d102b', '#9333ea', '#38bdf8'],
-  ['#2b0f14', '#e11d48', '#fb923c'],
+  ['#0a0a0a', '#2f2f2f', '#ffffff'],
+  ['#101010', '#3a3a3a', '#e5e5e5'],
+  ['#141414', '#424242', '#f5f5f5'],
+  ['#080808', '#262626', '#d4d4d4'],
+  ['#121212', '#353535', '#ffffff'],
+  ['#0c0c0c', '#2a2a2a', '#c7c7c7'],
 ];
 
 function hash(value: string) {

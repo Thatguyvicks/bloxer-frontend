@@ -133,7 +133,7 @@ const categorySchema = new Schema<ICategory>(
     slug: { type: String, required: true, unique: true, index: true },
     description: { type: String, default: '' },
     icon: { type: String, default: 'Gamepad2' },
-    color: { type: String, default: '#7c5cff' },
+    color: { type: String, default: '#ffffff' },
     order: { type: Number, default: 0 },
     active: { type: Boolean, default: true },
   },

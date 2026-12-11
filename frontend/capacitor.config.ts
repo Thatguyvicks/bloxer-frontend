@@ -8,7 +8,7 @@ const config: CapacitorConfig = {
   appId: 'com.bloxer.app',
   appName: 'Bloxer',
   webDir: 'dist',
-  backgroundColor: '#06070b',
+  backgroundColor: '#000000',
   android: {
     allowMixedContent: false,
     captureInput: true,
@@ -24,7 +24,7 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 1400,
       launchAutoHide: false,
-      backgroundColor: '#0b0b13',
+      backgroundColor: '#000000',
       androidSplashResourceName: 'splash',
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,
@@ -33,7 +33,7 @@ const config: CapacitorConfig = {
     },
     StatusBar: {
       style: 'Dark',
-      backgroundColor: '#06070b',
+      backgroundColor: '#000000',
       overlaysWebView: false,
     },
     Keyboard: {

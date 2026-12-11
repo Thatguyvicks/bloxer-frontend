@@ -40,6 +40,48 @@ export function resolveKenneyAsset(object: AssetSubject): KenneyAsset {
   return chooseAsset(object);
 }
 
+/**
+ * World-space size of an object's rendered geometry.
+ *
+ * A Kenney GLB is drawn at its native dimensions multiplied by the object's
+ * scale (characters are additionally normalised to a 1.7m height by
+ * `KenneyModel`). Collision code must use the same numbers the renderer uses,
+ * otherwise the ground people see and the ground they can stand on diverge.
+ */
+export function sceneObjectSize(
+  object: Pick<SceneObject, 'assetId' | 'kind' | 'name' | 'tag' | 'scale'>,
+): { x: number; y: number; z: number } {
+  const asset = chooseAsset(object);
+  if (asset.type === 'character') return { x: 0.55, y: 1.7, z: 0.45 };
+  const dimensions = asset.dimensions;
+  if (!dimensions) {
+    return {
+      x: Math.max(0.02, Math.abs(object.scale.x)),
+      y: Math.max(0.02, Math.abs(object.scale.y)),
+      z: Math.max(0.02, Math.abs(object.scale.z)),
+    };
+  }
+  return {
+    x: Math.max(0.02, Math.abs(dimensions.x * object.scale.x)),
+    y: Math.max(0.02, Math.abs(dimensions.y * object.scale.y)),
+    z: Math.max(0.02, Math.abs(dimensions.z * object.scale.z)),
+  };
+}
+
+/** Half-extents including a Y-axis rotation (90° turns swap X/Z). */
+export function sceneObjectHalfExtents(
+  object: Pick<SceneObject, 'assetId' | 'kind' | 'name' | 'tag' | 'scale' | 'rotation'>,
+): { x: number; y: number; z: number } {
+  const size = sceneObjectSize(object);
+  const quarter = Math.round((object.rotation?.y ?? 0) / (Math.PI / 2));
+  const swapped = Math.abs(quarter) % 2 === 1;
+  return {
+    x: (swapped ? size.z : size.x) / 2,
+    y: size.y / 2,
+    z: (swapped ? size.x : size.z) / 2,
+  };
+}
+
 /** Converts legacy 2D/primitive scenes into editable 3D scenes backed by real Kenney models. */
 export function normalizeKenneyScene(input: SceneData): SceneData {
   const legacy2d = input.world.gameMode === '2d';

@@ -115,7 +115,7 @@ export const INITIAL_SCENE: SceneData = {
       position: { x: 5, y: 1.5, z: -3 },
       rotation: { x: 0, y: 0, z: 0 },
       scale: { x: 5, y: 1, z: 5 },
-      color: '#7c5cff',
+      color: '#ffffff',
       material: 'plastic',
       transparency: 0,
       visible: true,
@@ -155,7 +155,7 @@ export const INITIAL_SCENE: SceneData = {
 };
 
 export const MATERIAL_COLORS: Record<MaterialKind, string> = {
-  plastic: '#7c5cff',
+  plastic: '#f5f5f5',
   wood: '#9a6b3f',
   metal: '#9aa6b2',
   glass: '#9bdcff',
@@ -374,7 +374,7 @@ export const STOCK_ASSETS: StockAsset[] = [
     description: 'Floating platform',
     tags: ['obby', 'platform'],
     essential: true,
-    parts: [part('box', { x: 0, y: 0, z: 0 }, { x: 4, y: 0.5, z: 4 }, '#7c5cff', 'plastic')],
+    parts: [part('box', { x: 0, y: 0, z: 0 }, { x: 4, y: 0.5, z: 4 }, '#f5f5f5', 'plastic')],
   },
   {
     id: 'checkpoint',
@@ -483,7 +483,7 @@ export const STOCK_ASSETS: StockAsset[] = [
     tags: ['character', 'humanoid', 'player'],
     essential: true,
     parts: [
-      part('box', { x: 0, y: 1.6, z: 0 }, { x: 1, y: 1.2, z: 0.6 }, '#7c5cff', 'fabric'),
+      part('box', { x: 0, y: 1.6, z: 0 }, { x: 1, y: 1.2, z: 0.6 }, '#f5f5f5', 'fabric'),
       part('box', { x: 0, y: 2.6, z: 0 }, { x: 0.8, y: 0.8, z: 0.8 }, '#f2c9a0', 'plastic'),
       part('box', { x: -0.65, y: 1.7, z: 0 }, { x: 0.3, y: 1.1, z: 0.35 }, '#f2c9a0', 'plastic'),
       part('box', { x: 0.65, y: 1.7, z: 0 }, { x: 0.3, y: 1.1, z: 0.35 }, '#f2c9a0', 'plastic'),

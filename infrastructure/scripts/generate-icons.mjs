@@ -100,30 +100,42 @@ function gradientBackground(c, top, bottom) {
 }
 
 function drawLogo(c, cx, cy, size, alpha = 255) {
-  const w = size;
-  const h = size * 0.9;
-  const block = w * 0.28;
-  // Isometric stacked blocks (original Bloxer mark).
-  const shapes = [
-    { x: cx - w * 0.32, y: cy - h * 0.3, s: block * 1.25, color: [255, 255, 255, alpha] },
-    { x: cx + w * 0.02, y: cy - h * 0.3, s: block * 1.25, color: [124, 92, 255, alpha] },
-    { x: cx - w * 0.15, y: cy + h * 0.05, s: block * 1.25, color: [34, 211, 238, alpha] },
-    { x: cx + w * 0.19, y: cy + h * 0.05, s: block * 0.7, color: [255, 255, 255, Math.round(alpha * 0.75)] },
-  ];
-  for (const s of shapes) {
-    roundedRect(c, s.x, s.y, s.s, s.s, s.s * 0.22, s.color);
-  }
+  const s = size;
+  const white = [255, 255, 255, alpha];
+  const grey = [196, 196, 196, alpha];
+  const ink = [18, 18, 18, alpha];
+  // Ground shadow.
+  roundedRect(c, cx - s * 0.42, cy + s * 0.34, s * 0.84, s * 0.08, s * 0.04, [255, 255, 255, Math.round(alpha * 0.16)]);
+  // Blocky Kenney-style character (left).
+  const ux = cx - s * 0.18;
+  roundedRect(c, ux - s * 0.13, cy - s * 0.34, s * 0.26, s * 0.24, s * 0.05, white); // head
+  roundedRect(c, ux - s * 0.07, cy - s * 0.27, s * 0.04, s * 0.05, s * 0.01, ink); // eyes
+  roundedRect(c, ux + s * 0.03, cy - s * 0.27, s * 0.04, s * 0.05, s * 0.01, ink);
+  roundedRect(c, ux - s * 0.14, cy - s * 0.08, s * 0.28, s * 0.26, s * 0.04, white); // torso
+  roundedRect(c, ux - s * 0.13, cy + s * 0.16, s * 0.10, s * 0.20, s * 0.03, grey); // legs
+  roundedRect(c, ux + s * 0.03, cy + s * 0.16, s * 0.10, s * 0.20, s * 0.03, grey);
+  roundedRect(c, ux + s * 0.12, cy - s * 0.06, s * 0.18, s * 0.08, s * 0.03, white); // punching arm
+  // Cube being hit (right).
+  const bx = cx + s * 0.30;
+  const by = cy - s * 0.10;
+  const bs = s * 0.30;
+  roundedRect(c, bx, by, bs, bs, s * 0.04, grey);
+  roundedRect(c, bx + bs * 0.47, by, bs * 0.06, bs, s * 0.01, ink);
+  roundedRect(c, bx, by + bs * 0.47, bs, bs * 0.06, s * 0.01, ink);
+  // Impact spark.
+  circle(c, bx + bs * 0.5, by - s * 0.03, s * 0.035, white);
+  circle(c, bx + bs * 0.5, by - s * 0.03, s * 0.015, ink);
 }
 
 function writeIcon(size, file, maskable = false) {
   const c = createCanvas(size, size);
   const pad = maskable ? 0 : size * 0.06;
   const radius = maskable ? 0 : size * 0.22;
-  if (maskable) gradientBackground(c, [18, 14, 41], [76, 48, 171]);
-  else roundedRect(c, pad, pad, size - pad * 2, size - pad * 2, radius, [12, 12, 20, 255]);
+  if (maskable) gradientBackground(c, [0, 0, 0], [42, 42, 42]);
+  else roundedRect(c, pad, pad, size - pad * 2, size - pad * 2, radius, [10, 10, 10, 255]);
   // inner gradient panel
   const inner = createCanvas(size, size);
-  gradientBackground(inner, [24, 18, 56], [72, 44, 160]);
+  gradientBackground(inner, [20, 20, 20], [52, 52, 52]);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const cx = Math.min(Math.max(x, pad + radius), size - pad - radius);
@@ -135,9 +147,6 @@ function writeIcon(size, file, maskable = false) {
       }
     }
   }
-  // decorative glow
-  circle(c, size * 0.78, size * 0.22, size * 0.26, [124, 92, 255, 70]);
-  circle(c, size * 0.2, size * 0.8, size * 0.2, [34, 211, 238, 45]);
   drawLogo(c, size / 2, size / 2 + (maskable ? 0 : size * 0.01), size * (maskable ? 0.52 : 0.56));
   fs.writeFileSync(file, encodePng(size, size, c.data));
   console.log('wrote', path.relative(root, file), `${size}x${size}`);
@@ -145,9 +154,9 @@ function writeIcon(size, file, maskable = false) {
 
 function writeSplash(size, file) {
   const c = createCanvas(size, size);
-  gradientBackground(c, [12, 11, 24], [37, 24, 82]);
-  circle(c, size * 0.8, size * 0.2, size * 0.3, [124, 92, 255, 30]);
-  circle(c, size * 0.2, size * 0.85, size * 0.24, [34, 211, 238, 20]);
+  gradientBackground(c, [0, 0, 0], [38, 38, 38]);
+  circle(c, size * 0.8, size * 0.2, size * 0.3, [255, 255, 255, 22]);
+  circle(c, size * 0.2, size * 0.85, size * 0.24, [255, 255, 255, 14]);
   drawLogo(c, size / 2, size * 0.47, size * 0.18);
   // block wordmark
   const barW = size * 0.055;
@@ -191,9 +200,9 @@ for (const [density, size] of launcherDensities) {
   fs.writeFileSync(path.join(dir, 'ic_launcher_foreground.png'), encodePng(foregroundSize, foregroundSize, foreground.data));
 }
 fs.writeFileSync(path.join(androidRes, 'values/ic_launcher_background.xml'),
-  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#17112e</color>\n</resources>\n');
+  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#000000</color>\n</resources>\n');
 
-const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0c0c14"/><rect x="10" y="16" width="17" height="17" rx="4" fill="#fff"/><rect x="30" y="16" width="17" height="17" rx="4" fill="#7c5cff"/><rect x="20" y="35" width="17" height="17" rx="4" fill="#22d3ee"/></svg>`;
+const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0a0a0a"/><g fill="#fff"><rect x="14" y="16" width="12" height="11" rx="2"/><rect x="15" y="29" width="12" height="13" rx="2"/><rect x="16" y="44" width="4" height="7" rx="1"/><rect x="22" y="44" width="4" height="7" rx="1"/><rect x="26" y="30" width="8" height="4" rx="1"/></g><rect x="36" y="26" width="16" height="16" rx="2" fill="#b4b4b4"/><path d="M44 26v16M36 34h16" stroke="#141414" stroke-width="1.4"/><circle cx="44" cy="23" r="2.5" fill="#fff"/></svg>`;
 fs.writeFileSync(path.join(root, 'frontend/public/favicon.svg'), faviconSvg);
 
 const manifest = {
@@ -204,8 +213,8 @@ const manifest = {
   scope: '/',
   display: 'standalone',
   orientation: 'any',
-  background_color: '#06070b',
-  theme_color: '#06070b',
+  background_color: '#000000',
+  theme_color: '#000000',
   icons: [
     { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
     { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

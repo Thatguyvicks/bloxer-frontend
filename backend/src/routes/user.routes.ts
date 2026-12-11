@@ -12,7 +12,7 @@ router.get('/search', optionalAuth, users.searchUsers);
 router.get('/me/recently-played', requireAuth, users.getRecentlyPlayed);
 router.get('/me/theme', requireAuth, users.getThemePreference);
 router.put('/me/theme', requireAuth, writeLimiter, validate(z.object({
-  selectedTheme: z.enum(['system', 'midnight', 'light', 'amoled', 'ocean', 'purple-haze', 'emerald', 'sunset', 'rose']),
+  selectedTheme: z.enum(['system', 'midnight', 'graphite', 'light', 'amoled', 'ocean', 'purple-haze', 'emerald', 'sunset', 'rose']),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable(),
 })), users.updateThemePreference);
 router.patch('/profile', requireAuth, writeLimiter, validate(updateProfileSchema), users.updateProfile);

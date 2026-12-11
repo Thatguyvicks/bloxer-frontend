@@ -8,10 +8,10 @@ import { Badge } from './ui';
 
 const fallbackGradient = [
   'from-accent-700 via-accent-900 to-ink-900',
-  'from-cyan-700 via-sky-900 to-ink-900',
-  'from-pink-700 via-rose-900 to-ink-900',
-  'from-amber-600 via-orange-900 to-ink-900',
-  'from-emerald-700 via-teal-900 to-ink-900',
+  'from-ink-600 via-ink-800 to-ink-900',
+  'from-ink-500 via-ink-750 to-ink-900',
+  'from-accent-800 via-ink-850 to-ink-950',
+  'from-ink-700 via-accent-900 to-ink-900',
 ];
 
 export function GameCard({ game, index = 0, compact = false }: { game: GameCardDTO; index?: number; compact?: boolean }) {

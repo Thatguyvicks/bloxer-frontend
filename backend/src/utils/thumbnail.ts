@@ -3,15 +3,19 @@
  * Data URIs keep the API self-contained (no storage/CDN dependency) and render
  * identically on web and inside the Capacitor WebView.
  */
+/**
+ * Bloxer's identity is monochrome, so generated art uses only black, white and
+ * grey. Each entry is [background, mid tone, highlight].
+ */
 const PALETTES = [
-  ['#1b1440', '#7c5cff', '#22d3ee'],
-  ['#07202e', '#0891b2', '#34d399'],
-  ['#2a1024', '#db2777', '#f59e0b'],
-  ['#241305', '#ea580c', '#facc15'],
-  ['#0b2418', '#059669', '#a3e635'],
-  ['#131a3a', '#4f46e5', '#f472b6'],
-  ['#1d102b', '#9333ea', '#38bdf8'],
-  ['#2b0f14', '#e11d48', '#fb923c'],
+  ['#050505', '#3a3a3a', '#f2f2f2'],
+  ['#0b0b0b', '#4a4a4a', '#ffffff'],
+  ['#111111', '#525252', '#e5e5e5'],
+  ['#161616', '#5c5c5c', '#fafafa'],
+  ['#0d0d0d', '#444444', '#d4d4d4'],
+  ['#1a1a1a', '#666666', '#ffffff'],
+  ['#080808', '#383838', '#ededed'],
+  ['#000000', '#2e2e2e', '#f5f5f5'],
 ];
 
 function hash(value: string) {

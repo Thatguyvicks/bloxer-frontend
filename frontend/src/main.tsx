@@ -13,7 +13,7 @@ if (Capacitor.isNativePlatform()) {
     try {
       await StatusBar.setOverlaysWebView({ overlay: false });
       await StatusBar.setStyle({ style: Style.Dark });
-      if (Capacitor.getPlatform() === 'android') await StatusBar.setBackgroundColor({ color: '#06070b' });
+      if (Capacitor.getPlatform() === 'android') await StatusBar.setBackgroundColor({ color: '#000000' });
     } catch { /* plugin unavailable */ }
   });
 }

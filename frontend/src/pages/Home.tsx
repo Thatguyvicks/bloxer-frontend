@@ -185,7 +185,7 @@ export default function HomePage() {
             subtitle="Rising fast with players"
             action={
               <span className="inline-flex items-center gap-1.5 text-xs text-white/35">
-                <Flame className="h-3.5 w-3.5 text-orange-400" /> Updated live
+                <Flame className="h-3.5 w-3.5 text-accent-300" /> Updated live
               </span>
             }
           />

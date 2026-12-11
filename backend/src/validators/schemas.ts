@@ -367,7 +367,7 @@ export const categorySchema = z.object({
   name: z.string().trim().min(2).max(40),
   description: z.string().max(200).optional().default(''),
   icon: z.string().max(40).optional().default('Gamepad2'),
-  color: hexColor.optional().default('#7c5cff'),
+  color: hexColor.optional().default('#ffffff'),
   order: z.number().int().min(0).max(1000).optional().default(0),
   active: z.boolean().optional().default(true),
 });

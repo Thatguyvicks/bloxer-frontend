@@ -10,7 +10,9 @@ export interface IThemePreference {
 }
 const schema = new Schema<IThemePreference>({
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true, index: true },
-  selectedTheme: { type: String, enum: ['system', 'midnight', 'light', 'amoled', 'ocean', 'purple-haze', 'emerald', 'sunset', 'rose'], default: 'midnight' },
+  // Legacy theme names are kept so existing accounts can still be loaded; the
+  // frontend maps them to the current monochrome themes.
+  selectedTheme: { type: String, enum: ['system', 'midnight', 'graphite', 'light', 'amoled', 'ocean', 'purple-haze', 'emerald', 'sunset', 'rose'], default: 'midnight' },
   accentColor: { type: String, match: /^#[0-9a-fA-F]{6}$/ },
   appearanceMode: { type: String, enum: ['system', 'manual'], default: 'manual' },
 }, { timestamps: true });

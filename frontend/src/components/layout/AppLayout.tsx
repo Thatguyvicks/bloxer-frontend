@@ -342,11 +342,13 @@ function NavItemLink({ item }: { item: NavItem }) {
 export function Brand({ size = 32 }: { size?: number }) {
   return (
     <span
-      className="relative inline-flex items-center justify-center rounded-lg bg-gradient-to-br from-accent-400 to-accent-700 font-black text-white shadow-glow"
-      style={{ width: size, height: size, fontSize: size * 0.5 }}
+      className="relative inline-flex items-center justify-center overflow-hidden rounded-[22%] border border-white/20 bg-black font-black tracking-tighter text-white shadow-glow"
+      style={{ width: size, height: size, fontSize: size * 0.54 }}
+      aria-hidden
     >
       B
-      <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-aqua ring-2 ring-ink-900" />
+      <span className="absolute bottom-[18%] left-[22%] h-[12%] w-[12%] rounded-[2px] bg-white/90" />
+      <span className="absolute bottom-[18%] right-[22%] h-[12%] w-[12%] rounded-[2px] bg-white/60" />
     </span>
   );
 }

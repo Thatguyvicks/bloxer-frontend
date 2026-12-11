@@ -165,8 +165,8 @@ export default function ProfilePage() {
   return (
     <div>
       <div className="relative h-36 overflow-hidden bg-gradient-to-r from-accent-800 via-accent-900 to-ink-900 sm:h-48">
-        <div className="absolute -right-10 -top-10 h-52 w-52 rounded-full bg-aqua/20 blur-3xl" />
-        <div className="absolute left-1/3 top-0 h-40 w-40 rounded-full bg-candy/20 blur-3xl" />
+        <div className="absolute -right-10 -top-10 h-52 w-52 rounded-full bg-accent/15 blur-3xl" />
+        <div className="absolute left-1/3 top-0 h-40 w-40 rounded-full bg-accent/10 blur-3xl" />
       </div>
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="-mt-12 flex flex-col gap-4 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">

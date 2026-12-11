@@ -115,7 +115,7 @@ function drawObject2D(ctx: CanvasRenderingContext2D, object: SceneObject, zoom: 
   const image = spriteImage(animation?.frames[frameIndex] ?? object.sprite ?? kenneyPreview);
   if (image) { ctx.save(); ctx.scale(1,-1); if(object.spriteSheet2d){const sheet=object.spriteSheet2d;const count=Math.min(sheet.frameCount,sheet.columns*sheet.rows);const frame=sheet.loop?Math.floor(time*sheet.fps)%count:Math.min(count-1,Math.floor(time*sheet.fps));const sx=(frame%sheet.columns)*sheet.frameWidth,sy=Math.floor(frame/sheet.columns)*sheet.frameHeight;ctx.drawImage(image,sx,sy,sheet.frameWidth,sheet.frameHeight,-w/2,-h/2,w,h);}else ctx.drawImage(image, -w / 2, -h / 2, w, h); if(object.color&&object.color!=='#ffffff'){ctx.globalCompositeOperation='source-atop';ctx.globalAlpha=.28;ctx.fillStyle=object.color;ctx.fillRect(-w/2,-h/2,w,h);} ctx.restore(); }
   else {
-    ctx.fillStyle = object.color || '#7c5cff';
+    ctx.fillStyle = object.color || '#d4d4d4';
     if (object.kind === 'collectible' || object.kind === 'sphere' || object.kind === 'checkpoint') {
       ctx.beginPath(); ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,.38)'; ctx.lineWidth = 0.07; ctx.stroke();

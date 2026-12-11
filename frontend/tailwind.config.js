@@ -27,8 +27,8 @@ export default {
           800: 'rgb(var(--accent-800) / <alpha-value>)',
           900: 'rgb(var(--accent-900) / <alpha-value>)',
         },
-        aqua: '#22d3ee',
-        candy: '#f472b6',
+        aqua: '#d4d4d4',
+        candy: '#a3a3a3',
         gold: '#f5b942',
         success: '#34d399',
         danger: '#f05252',
@@ -39,7 +39,7 @@ export default {
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       boxShadow: {
-        glow: '0 0 28px rgba(99, 102, 241, 0.22)',
+        glow: '0 0 28px rgba(255, 255, 255, 0.16)',
         card: '0 14px 34px -22px rgba(0, 0, 0, 0.9)',
         float: '0 24px 60px -24px rgba(0, 0, 0, 0.92)',
       },
@@ -55,7 +55,7 @@ export default {
         pulseSoft: 'pulseSoft 2.4s ease-in-out infinite',
       },
       backgroundImage: {
-        'grid-fade': 'radial-gradient(circle at 50% 0%, rgba(124,92,255,0.18), transparent 55%)',
+        'grid-fade': 'radial-gradient(circle at 50% 0%, rgba(255,255,255,0.14), transparent 55%)',
       },
     },
   },

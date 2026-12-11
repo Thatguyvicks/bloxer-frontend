@@ -407,7 +407,7 @@ const demoGames = [
     category: 'Obby',
     players: 16,
     scene: skylineObbyScene,
-    thumb: thumb('Skyline Obby', '#1b1440', '#7c5cff'),
+    thumb: thumb('Skyline Obby', '#0a0a0a', '#5a5a5a'),
     visits: 18420,
   },
   {
@@ -417,7 +417,7 @@ const demoGames = [
     category: 'Roleplay',
     players: 24,
     scene: cityScene,
-    thumb: thumb('Neon Drift City', '#0a1f2e', '#22d3ee'),
+    thumb: thumb('Neon Drift City', '#0d0d0d', '#7a7a7a'),
     visits: 27310,
   },
   {
@@ -427,7 +427,7 @@ const demoGames = [
     category: 'Simulation',
     players: 12,
     scene: cafeScene,
-    thumb: thumb('Cozy Corner Cafe', '#241427', '#f472b6'),
+    thumb: thumb('Cozy Corner Cafe', '#141414', '#6b6b6b'),
     visits: 9130,
   },
   {
@@ -467,7 +467,7 @@ const demoGames = [
     category: 'Sandbox',
     players: 16,
     scene: orbitalScene,
-    thumb: thumb('Orbital Outpost', '#0b1026', '#22d3ee'),
+    thumb: thumb('Orbital Outpost', '#080808', '#8a8a8a'),
     visits: 10210,
   },
   {
@@ -496,7 +496,7 @@ async function seed() {
           slug: name.toLowerCase().replace(/\s+/g, '-'),
           description: `${name} games on Bloxer`,
           icon: 'Gamepad2',
-          color: ['#7c5cff', '#22d3ee', '#f472b6', '#f59e0b', '#34d399'][i % 5],
+          color: ['#ffffff', '#d4d4d4', '#a3a3a3', '#737373', '#404040'][i % 5],
           order: i,
           active: true,
         },

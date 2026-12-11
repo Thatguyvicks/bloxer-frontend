@@ -76,7 +76,7 @@ function baseObject(partial: Partial<SceneObject> & { kind: SceneObject['kind'] 
     position: partial.position ?? { x: 0, y: 1, z: 0 },
     rotation: partial.rotation ?? { x: 0, y: 0, z: 0 },
     scale: partial.scale ?? { x: 1, y: 1, z: 1 },
-    color: partial.color ?? '#7c5cff',
+    color: partial.color ?? '#ffffff',
     material: partial.material ?? 'plastic',
     transparency: partial.transparency ?? 0,
     metalness: partial.metalness,
