@@ -83,7 +83,13 @@ export function createApp() {
   }));
 
   app.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'bloxer-api', time: new Date().toISOString() });
+    res.json({
+      ok: true,
+      service: 'bloxer-api',
+      version: (process.env.RAILWAY_GIT_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA ?? '').slice(0, 12) || null,
+      gameServerMode: getEnv().GAME_SERVER_EMBEDDED ? 'embedded' : 'pool',
+      time: new Date().toISOString(),
+    });
   });
 
   app.use('/api', apiLimiter);
