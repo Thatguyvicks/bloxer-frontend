@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { KENNEY_ASSETS } from '@bloxer/shared';
+import { KENNEY_ASSETS, normalizeKenneyScene } from '@bloxer/shared';
 import { asterfallScene } from '../games/asterfall.js';
 import { GameInstance } from '../game-servers/instance.js';
 import { ScriptSandbox } from '../game-servers/logic-sandbox.js';
@@ -29,6 +29,18 @@ describe('Asterfall playable scene', () => {
     expect(scene.objects.filter((object) => object.kind === 'water')).toHaveLength(2);
     expect(scene.objects.filter((object) => object.visible).every((object) => object.assetId && assets.has(object.assetId))).toBe(true);
     expect(sceneSchema.safeParse(scene).success).toBe(true);
+  });
+
+  it('accepts scenes whose optional fields were persisted as null by MongoDB', () => {
+    const scene = asterfallScene();
+    // MongoDB stores undefined fields as null, which used to make the runtime
+    // reject a saved game when someone tried to join it.
+    const first = scene.objects[0] as unknown as Record<string, unknown>;
+    first.motion3d = null;
+    first.interact = null;
+    const normalized = normalizeKenneyScene(scene);
+    expect(Object.values(normalized.objects[0] as unknown as Record<string, unknown>)).not.toContain(null);
+    expect(sceneSchema.safeParse(normalized).success).toBe(true);
   });
 
   it('persists quest shards per player and opens nearby doors', async () => {

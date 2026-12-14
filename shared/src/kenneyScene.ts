@@ -82,6 +82,22 @@ export function sceneObjectHalfExtents(
   };
 }
 
+/**
+ * Drops null object properties. MongoDB stores `undefined` as `null`, so a scene
+ * that was valid before saving can fail runtime validation once it is read back.
+ */
+function stripNulls<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((item) => stripNulls(item)) as T;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([, item]) => item !== null)
+        .map(([key, item]) => [key, stripNulls(item)]),
+    ) as T;
+  }
+  return value;
+}
+
 /** Converts legacy 2D/primitive scenes into editable 3D scenes backed by real Kenney models. */
 export function normalizeKenneyScene(input: SceneData): SceneData {
   const legacy2d = input.world.gameMode === '2d';
@@ -116,5 +132,5 @@ export function normalizeKenneyScene(input: SceneData): SceneData {
     ? { ...input.spawn, position: { x: input.spawn.position.x, y: 0, z: input.spawn.position.y } }
     : input.spawn;
   const { gameplayMode2d: _gameplayMode2d, sceneWidth2d: _sceneWidth2d, sceneHeight2d: _sceneHeight2d, pixelGrid2d: _pixelGrid2d, ...world } = input.world;
-  return { ...scene, objects, spawn, world: { ...world, gameMode: '3d' } };
+  return stripNulls({ ...scene, objects, spawn, world: { ...world, gameMode: '3d' } });
 }
